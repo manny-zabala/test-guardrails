@@ -31,6 +31,10 @@ The team keeps its own pipeline. It adds **one step** after `terraform plan` and
 
 One normal case is allowed on the whole bucket: CloudFront reading through Origin Access Control, tied to one distribution by `aws:SourceArn`.
 
+## Required tags
+
+Every taggable AWS resource that is created or updated must have all six tags, each with a value: `Loves:Application`, `Loves:Department`, `Loves:CostCenter`, `Loves:Environment`, `Loves:FinancialOwner`, `Loves:TechnicalOwner`. This is the same list the Tag Enforcer uses. Tags added by the provider's `default_tags` count. The check does not look at the values yet, only that each is present and not empty.
+
 ## Exceptions
 
 Add the Terraform address to `data/exceptions.json`. Each entry needs Security's approval in the pull request.

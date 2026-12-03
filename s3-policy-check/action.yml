@@ -37,14 +37,15 @@ runs:
           *)      terraform show -json "$PLAN_FILE" > "$RUNNER_TEMP/plan.json" ;;
         esac
 
-    - name: Check bucket policies
+    - name: Run the checks
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
       run: |
+        # Every rule file in policy/ runs. Teams do not pick which checks apply.
         "$RUNNER_TEMP/conftest" test "$RUNNER_TEMP/plan.json" \
           --policy "$ACTION_PATH/../policy" \
           --data "$ACTION_PATH/../data" \
-          --namespace s3_bucket_policy \
+          --all-namespaces \
           --no-color
         rm -f "$RUNNER_TEMP/plan.json"

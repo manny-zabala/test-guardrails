@@ -3,7 +3,7 @@
 # Checks every aws_s3_bucket_policy in a Terraform plan. The rules look at the SHAPE of the
 # policy, never at a bucket name, so they work for any bucket.
 #
-# Run:  conftest test plan.json --policy policy --data data --namespace s3_bucket_policy
+# Run:  conftest test plan.json --policy policy --data data --all-namespaces
 package s3_bucket_policy
 
 import rego.v1
