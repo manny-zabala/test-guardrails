@@ -1,0 +1,50 @@
+name: S3 bucket policy check
+description: >-
+  Checks the S3 bucket policies in a Terraform plan against the guardrails in this repo.
+  Add it as one step after `terraform plan` and before `terraform apply`. It does not run
+  Terraform plan, does not need AWS access, and uploads nothing.
+
+inputs:
+  plan-file:
+    description: The plan file your pipeline already made (for example tfplan), or a plan in JSON (ends in .json)
+    required: true
+  working-directory:
+    description: Folder the plan file is in, and where terraform is run to read it
+    default: "."
+  conftest-version:
+    description: Version of the Conftest checker to install
+    default: "0.56.0"
+
+runs:
+  using: composite
+  steps:
+    - name: Install Conftest
+      shell: bash
+      env:
+        CONFTEST_VERSION: ${{ inputs.conftest-version }}
+      run: |
+        curl -sSfL "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C "$RUNNER_TEMP" conftest
+        "$RUNNER_TEMP/conftest" --version
+
+    - name: Read the plan
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        PLAN_FILE: ${{ inputs.plan-file }}
+      run: |
+        case "$PLAN_FILE" in
+          *.json) cp "$PLAN_FILE" "$RUNNER_TEMP/plan.json" ;;
+          *)      terraform show -json "$PLAN_FILE" > "$RUNNER_TEMP/plan.json" ;;
+        esac
+
+    - name: Check bucket policies
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        "$RUNNER_TEMP/conftest" test "$RUNNER_TEMP/plan.json" \
+          --policy "$ACTION_PATH/../policy" \
+          --data "$ACTION_PATH/../data" \
+          --namespace s3_bucket_policy \
+          --no-color
+        rm -f "$RUNNER_TEMP/plan.json"

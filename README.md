@@ -1,18 +1,22 @@
 # test-guardrails
 
-Shared checks that other repos call from their pipeline. This repo is a trial of the idea. Today it has one check: **S3 bucket policies**.
+Shared checks that other repos add to their pipeline. This repo is a trial of the idea. Today it has one check: **S3 bucket policies**.
 
-## How a repo uses it
+## How a team uses it
+
+The team keeps its own pipeline. It adds **one step** after `terraform plan` and before `terraform apply`:
 
 ```yaml
-jobs:
-  s3-policy-check:
-    uses: manny-zabala/test-guardrails/.github/workflows/s3-policy-check.yml@main
-    with:
-      terraform-dir: terraform
+- name: Check bucket policies
+  uses: manny-zabala/test-guardrails/s3-policy-check@main
+  with:
+    plan-file: tfplan
 ```
 
-The check runs `terraform plan` (nothing is deployed), then tests the plan against the rules. A broken rule fails the build and prints what to fix.
+- The step reads the plan file the pipeline already made. It does not run `terraform plan`, needs no AWS access, and uploads nothing.
+- If a rule breaks, the step fails, apply does not run, and the message says what to fix.
+- It needs `terraform` on the runner (the pipeline already has it) to turn the plan into text. If the plan is already a `.json` file, it is used as is.
+- Put the step wherever the plan file exists: right after plan, or just before apply if apply is a separate job.
 
 ## The rules (no bucket names anywhere)
 
@@ -30,3 +34,7 @@ One normal case is allowed on the whole bucket: CloudFront reading through Origi
 ## Exceptions
 
 Add the Terraform address to `data/exceptions.json`. Each entry needs Security's approval in the pull request.
+
+## Versions
+
+Teams point at `@main` in this trial. For real use, tag releases (`@v1`) so a rule change reaches teams only when they move to the new version.
