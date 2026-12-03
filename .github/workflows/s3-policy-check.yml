@@ -1,0 +1,70 @@
+name: S3 bucket policy check
+
+# Reusable workflow. Other repos call it like this:
+#
+#   jobs:
+#     s3-policy-check:
+#       uses: manny-zabala/test-guardrails/.github/workflows/s3-policy-check.yml@main
+#       with:
+#         terraform-dir: terraform
+
+on:
+  workflow_call:
+    inputs:
+      terraform-dir:
+        description: Folder that holds the Terraform code to check
+        type: string
+        required: true
+      rules-ref:
+        description: Branch, tag or commit of the guardrails repo that holds the rules
+        type: string
+        default: main
+      terraform-version:
+        type: string
+        default: "1.9.8"
+      conftest-version:
+        type: string
+        default: "0.56.0"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get the caller's code
+        uses: actions/checkout@v4
+
+      - name: Get the rules
+        uses: actions/checkout@v4
+        with:
+          repository: manny-zabala/test-guardrails
+          ref: ${{ inputs.rules-ref }}
+          path: .guardrails
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ inputs.terraform-version }}
+          terraform_wrapper: false
+
+      - name: Install Conftest
+        run: |
+          curl -sSfL "https://github.com/open-policy-agent/conftest/releases/download/v${{ inputs.conftest-version }}/conftest_${{ inputs.conftest-version }}_Linux_x86_64.tar.gz" | tar -xz conftest
+          sudo mv conftest /usr/local/bin/conftest
+          conftest --version
+
+      - name: Plan (nothing is deployed)
+        working-directory: ${{ inputs.terraform-dir }}
+        run: |
+          terraform init -backend=false -input=false
+          terraform plan -input=false -out=tfplan
+          terraform show -json tfplan > "$RUNNER_TEMP/plan.json"
+
+      - name: Check bucket policies
+        run: |
+          conftest test "$RUNNER_TEMP/plan.json" \
+            --policy .guardrails/policy \
+            --data .guardrails/data \
+            --namespace s3_bucket_policy \
+            --no-color
