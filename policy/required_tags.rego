@@ -4,10 +4,17 @@
 # tags the Tag Enforcer requires. The list is the same as `required_tags` in
 # loves_tag_enforcer.yml. The rules never mention a resource type or name.
 #
+# A team can override one finding on one resource with an entry in guardrails-overrides.yaml
+# (see policy/lib/overrides.rego). The pipeline then prints OVERRIDE USED instead of failing.
+#
 # Run:  conftest test plan.json --policy policy --data data --all-namespaces
 package required_tags
 
 import rego.v1
+
+import data.lib.overrides
+
+rule_id := "required_tags"
 
 required := [
 	"Loves:Application",
@@ -44,18 +51,41 @@ present(tags, key) if {
 	trim_space(tags[key]) != ""
 }
 
+# ---------------------------------------------------------------- findings
+
 # 1. The tags must be readable at plan time.
-deny contains msg if {
+violations contains v if {
 	some rc in changed_taggable
 	not known_tags(rc)
-	msg := sprintf("%s: its tags are not known until after deploy, so they cannot be checked. Write the tag values as plain values.", [rc.address])
+	v := {
+		"resource": rc.address,
+		"msg": sprintf("%s: its tags are not known until after deploy, so they cannot be checked. Write the tag values as plain values.", [rc.address]),
+	}
 }
 
 # 2. All six tags must be there, with a value.
-deny contains msg if {
+violations contains v if {
 	some rc in changed_taggable
 	tags := known_tags(rc)
 	missing := [key | some key in required; not present(tags, key)]
 	count(missing) > 0
-	msg := sprintf("%s is missing required tags: %s", [rc.address, concat(", ", missing)])
+	v := {
+		"resource": rc.address,
+		"msg": sprintf("%s is missing required tags: %s", [rc.address, concat(", ", missing)]),
+	}
+}
+
+# ---------------------------------------------------------------- results
+
+# A finding fails the check, unless an active override covers that rule on that resource.
+deny contains v.msg if {
+	some v in violations
+	count(overrides.matching(rule_id, v.resource)) == 0
+}
+
+# A finding that an override covers does not fail, but it is always printed.
+warn contains msg if {
+	some v in violations
+	some o in overrides.matching(rule_id, v.resource)
+	msg := overrides.used_message(rule_id, v, o)
 }

@@ -1,8 +1,9 @@
 name: S3 bucket policy check
 description: >-
-  Checks the S3 bucket policies in a Terraform plan against the guardrails in this repo.
+  Checks a Terraform plan against the guardrails in this repo (bucket policies, required tags).
   Add it as one step after `terraform plan` and before `terraform apply`. It does not run
-  Terraform plan, does not need AWS access, and uploads nothing.
+  Terraform plan and does not need AWS access. A team can override one finding on one
+  resource with a reason, a ticket and an expiry date. Every run writes a small record.
 
 inputs:
   plan-file:
@@ -11,6 +12,9 @@ inputs:
   working-directory:
     description: Folder the plan file is in, and where terraform is run to read it
     default: "."
+  overrides-file:
+    description: The team's override file, as a path from the root of the repo. It is optional.
+    default: "guardrails-overrides.yaml"
   conftest-version:
     description: Version of the Conftest checker to install
     default: "0.56.0"
@@ -37,15 +41,49 @@ runs:
           *)      terraform show -json "$PLAN_FILE" > "$RUNNER_TEMP/plan.json" ;;
         esac
 
-    - name: Run the checks
+    - name: Read the overrides file
       shell: bash
+      env:
+        OVERRIDES_FILE: ${{ inputs.overrides-file }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        mkdir -p "$RUNNER_TEMP/team-data"
+        if [ -f "$OVERRIDES_FILE" ]; then
+          "$RUNNER_TEMP/conftest" parse "$OVERRIDES_FILE" > "$RUNNER_TEMP/overrides-parsed.json"
+          # Keep only the overrides list. The file cannot change any other guardrails data.
+          python3 "$ACTION_PATH/extract_overrides.py" "$RUNNER_TEMP/overrides-parsed.json" > "$RUNNER_TEMP/team-data/overrides.json"
+          echo "Using overrides from $OVERRIDES_FILE"
+        else
+          echo '{"overrides": []}' > "$RUNNER_TEMP/team-data/overrides.json"
+          echo "No overrides file ($OVERRIDES_FILE). Nothing is overridden."
+        fi
+
+    - name: Run the checks
+      id: check
+      shell: bash
+      continue-on-error: true
       env:
         ACTION_PATH: ${{ github.action_path }}
       run: |
         # Every rule file in policy/ runs. Teams do not pick which checks apply.
-        "$RUNNER_TEMP/conftest" test "$RUNNER_TEMP/plan.json" \
-          --policy "$ACTION_PATH/../policy" \
-          --data "$ACTION_PATH/../data" \
-          --all-namespaces \
-          --no-color
+        args=(--policy "$ACTION_PATH/../policy" --data "$ACTION_PATH/../data" --data "$RUNNER_TEMP/team-data" --all-namespaces --no-color)
+        # A JSON copy for the record. It never fails this step.
+        "$RUNNER_TEMP/conftest" test "$RUNNER_TEMP/plan.json" "${args[@]}" --output json > "$RUNNER_TEMP/result.json" || true
+        # The readable copy. Its exit code decides pass or fail.
+        "$RUNNER_TEMP/conftest" test "$RUNNER_TEMP/plan.json" "${args[@]}"
+
+    - name: Write the record
+      if: always()
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        python3 "$ACTION_PATH/build_record.py" "$RUNNER_TEMP/result.json" "$RUNNER_TEMP/guardrails-record.json"
         rm -f "$RUNNER_TEMP/plan.json"
+
+    - name: Fail the job if a check failed
+      if: steps.check.outcome == 'failure'
+      shell: bash
+      run: |
+        echo "::error::Guardrails check failed. See the messages above."
+        exit 1

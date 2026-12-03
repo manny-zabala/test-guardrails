@@ -52,7 +52,30 @@ Every taggable AWS resource that is created or updated must have all six tags, e
 
 Example message: `aws_s3_bucket.this is missing required tags: Loves:Department`
 
-## Exceptions
+## Overrides (a team skips one rule on one resource, with a reason)
+
+A team adds `guardrails-overrides.yaml` at the root of its own repo:
+
+```yaml
+overrides:
+  - rule: required_tags               # the check: s3_bucket_policy or required_tags
+    resource: aws_s3_bucket.legacy    # the exact Terraform address
+    reason: Old bucket, owner is leaving, deleting in January
+    ticket: LSM-12345
+    expires: 2027-03-01               # YYYY-MM-DD, the last day it applies
+```
+
+- The check skips that rule on that resource only. Everything else is still checked.
+- Every entry needs `rule`, `resource`, `reason`, `ticket` and `expires`. A missing field or a bad date fails the check.
+- After the expiry date the entry stops applying and the rule blocks again. A warning says the override expired.
+- The pipeline always prints `OVERRIDE USED: ...` with the reason, so an override is never silent.
+- Only the `overrides` list is read from the file. It cannot change approved accounts or the exceptions list.
+
+## The record of each run
+
+Every run writes `guardrails-record.json` on the runner (repo, run, commit, who ran it, pass or fail, every override used with its reason). It is printed in the job log under "Guardrails record" and added to the job summary. Uploading it to a central bucket is not built yet.
+
+## Exceptions we approve ourselves
 
 Add the Terraform address to `data/exceptions.json`. It skips that resource in every check. Each entry needs Security's approval in the pull request.
 
