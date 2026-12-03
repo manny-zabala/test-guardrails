@@ -1,24 +1,32 @@
 # test-guardrails
 
-Shared checks that other repos add to their pipeline. This repo is a trial of the idea. Today it has one check: **S3 bucket policies**.
+Shared checks that other repos add to their pipeline. This repo is a trial of the idea. Today it has two checks:
+
+1. **S3 bucket policies** (`policy/s3_bucket_policy.rego`)
+2. **Required tags** (`policy/required_tags.rego`)
+
+**Every check always runs, and every check must pass.** Teams do not choose which ones apply. To add a check, add a new `.rego` file to `policy/`. It runs for every team that uses this repo.
 
 ## How a team uses it
 
 The team keeps its own pipeline. It adds **one step** after `terraform plan` and before `terraform apply`:
 
 ```yaml
-- name: Check bucket policies
+- name: Check guardrails
   uses: manny-zabala/test-guardrails/s3-policy-check@main
   with:
     plan-file: tfplan
 ```
 
 - The step reads the plan file the pipeline already made. It does not run `terraform plan`, needs no AWS access, and uploads nothing.
-- If a rule breaks, the step fails, apply does not run, and the message says what to fix.
+- If any rule breaks, the step fails, apply does not run, and the message says what to fix.
 - It needs `terraform` on the runner (the pipeline already has it) to turn the plan into text. If the plan is already a `.json` file, it is used as is.
 - Put the step wherever the plan file exists: right after plan, or just before apply if apply is a separate job.
+- The step downloads the Conftest checker on every run. If the runner cannot do that, put Conftest in the CI image instead.
 
-## The rules (no bucket names anywhere)
+The action folder is still called `s3-policy-check` from when it had one check. Rename it before real use.
+
+## Check 1: S3 bucket policies (no bucket names anywhere)
 
 | # | Rule | Why |
 |---|---|---|
@@ -31,13 +39,37 @@ The team keeps its own pipeline. It adds **one step** after `terraform plan` and
 
 One normal case is allowed on the whole bucket: CloudFront reading through Origin Access Control, tied to one distribution by `aws:SourceArn`.
 
-## Required tags
+## Check 2: Required tags
 
-Every taggable AWS resource that is created or updated must have all six tags, each with a value: `Loves:Application`, `Loves:Department`, `Loves:CostCenter`, `Loves:Environment`, `Loves:FinancialOwner`, `Loves:TechnicalOwner`. This is the same list the Tag Enforcer uses. Tags added by the provider's `default_tags` count. The check does not look at the values yet, only that each is present and not empty.
+Every taggable AWS resource that is created or updated must have all six tags, each with a value:
+
+`Loves:Application`, `Loves:Department`, `Loves:CostCenter`, `Loves:Environment`, `Loves:FinancialOwner`, `Loves:TechnicalOwner`
+
+- The list is the same one the Tag Enforcer uses.
+- Tags added by the provider's `default_tags` count.
+- The tags must be readable at plan time. If they are not, the check fails and says so.
+- It checks that each tag is present and not empty. It does not check the values yet.
+
+Example message: `aws_s3_bucket.this is missing required tags: Loves:Department`
 
 ## Exceptions
 
-Add the Terraform address to `data/exceptions.json`. Each entry needs Security's approval in the pull request.
+Add the Terraform address to `data/exceptions.json`. It skips that resource in every check. Each entry needs Security's approval in the pull request.
+
+## What the trial showed
+
+Tested in the private repo `test-resource`, with fake AWS keys. Nothing was created in AWS.
+
+- A good, tagged bucket with a good policy passes. The placeholder apply runs.
+- Removing the `SourceArn` condition from the CloudFront statement fails the pull request.
+- Removing one required tag fails the pull request with the message above.
+
+## Known limits
+
+- A policy or tags that depend on something not created yet are unreadable at plan time. The check fails them with a message. How often this happens is not tested.
+- Only the standard `aws_s3_bucket_policy` resource is checked. Older ways of attaching a policy are not.
+- A team could remove the step from its own pipeline. Requiring it across the GitHub organization closes this, and depends on Love's GitHub plan.
+- Conftest was never run on a laptop. All testing was in GitHub Actions.
 
 ## Versions
 
