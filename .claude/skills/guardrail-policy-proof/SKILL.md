@@ -18,6 +18,7 @@ This repo is public. Never put real account IDs, real bucket names, or secrets i
 - **Check the reason, not just the color.** A red or green CI job is not proof. Read the log and confirm the message is the one you expected. A job can fail for the wrong reason (a missing input file, an ignored file, a typo) and still match "expected: failure". Past example: plan files were in `.gitignore`, so every case failed for the wrong reason, and three "passes" were false. Always check `git ls-files` for the fixtures you meant to commit.
 - **No Conftest on the laptop.** The download is blocked. Proof runs in GitHub Actions. Terraform is available locally, so Terraform's own behavior (what a plan shows) can be proven locally with fake keys or with `terraform_data`.
 - **Ask before pushing, opening a PR, or touching GitHub.** Commit locally after each gap. Push only when the engineer says so. Never touch `main` of either repo.
+- **Scope: close gaps in the rules we already have. Do not invent new rules.** If a gap would need a brand new rule (for example a new kind of setting nobody asked for), write it down as "out of scope, needs its own decision" in that rule's `does_not_cover` and move on. A new rule only comes from the engineer saying so. Scope is the same whether the skill runs on an old rule or on a rule that was just added.
 - **Plain words, no jargon**, in anything a manager or architect will read.
 - **Names never change** once teams use them. See "Naming" below.
 
@@ -35,8 +36,15 @@ Rule name = `<group>_policies.<rule>`, for example `tag_policies.required_tags`,
 ### 1. State the rule
 One or two sentences: what bad thing does it stop, and what normal thing must it still allow? Write the rule as `<group>_policies.<rule>` in the right `policy/<group>_policies.rego` file. Fail through `violations` (so exceptions work) and `deny`. Use `finding(rule, resource, text)` so the message ends with `(rule: ...)`.
 
+### 1b. Describe the rule in the rule file
+Above every `violations`/`not_checked` rule in the `.rego` file, keep a `# METADATA` block (OPA's own format, so it compiles with the rule). It holds: `title`, `description`, and under `custom:` the fields `rule` (the full name), `stops`, `allows` (the normal case it must pass), `covers` (list) and `does_not_cover` (list). Rules for the reader:
+- Write only what is true. A line under `covers` that ends in "(proven in CI)" must have a CI log behind it. A claim that is not yet proven says "NOT YET PROVEN". Never write "proven" ahead of the run.
+- `does_not_cover` is the honest list of known holes. It is the source of the gap list in step 2. Closing a gap moves its line to `covers` with the proof.
+- Quote every string value (a colon inside an unquoted value breaks the block and the rule will not compile).
+- No real account IDs, real bucket names, or secrets. Teams' pipelines check out this repo, so anyone with read access sees these files.
+
 ### 2. List the gaps (before building more)
-Go through this checklist and write each as a numbered gap with a one-line question. Ask the engineer to confirm the order.
+Start from the rule's `does_not_cover` list, then go through this checklist. Write each gap as a numbered line with a one-line question. Ask the engineer to confirm the order.
 
 1. **Unknown at plan time.** What if the value the rule reads is "known after apply"? (Proven behavior: one unknown value hides the whole policy string. The agreed answer: pass with a recorded `NOT CHECKED` warning, and the next plan checks the real value.) Does the new rule read anything that can be unknown? Add a `not_checked` finding for it.
 2. **Unchanged resources.** Does the rule also check resources that are not changing (`no-op`)? Old resources must be held to the rule. Deleted resources must be skipped.
@@ -55,7 +63,7 @@ For each gap, in order:
 
 1. **Explain it in plain words** with a small example. If the answer depends on what Terraform does, **prove Terraform's behavior first** with a local plan (fake keys, or `terraform_data`), and show the plan output.
 2. **Decide with the engineer.** Give a recommendation and the cost. Do not re-litigate settled decisions.
-3. **Build it.** Edit the rule, `known_rules`, `build_record.py` if the record changes.
+3. **Build it.** Edit the rule, `known_rules`, `build_record.py` if the record changes. Do not add a new rule name unless the engineer asked for one (see Scope).
 4. **Write the proof** (see "How to prove" below).
 5. **Commit locally** in `test-guardrails` (and `test-resource` for fixtures), one commit per gap, message starts with "Gap N:".
 6. Move to the next gap. Do not push yet unless asked.
@@ -63,7 +71,7 @@ For each gap, in order:
 ### 4. How to prove
 Use a **proof workflow** in `test-resource`, branch `test-proofs-<rule>`, with one folder per case: `proofs/<case>/plan-fixture.json` (hand-written plan, use the real plan JSON shape: `resource_changes[].change.actions/before/after/after_unknown`), and `proofs/<case>/guardrails-overrides.yaml` if the case needs exceptions. Name the plan file `plan-fixture.json`, **not** `plan.json` (it is in `.gitignore`).
 
-Each case has an `expect` of `success` or `failure`. The workflow runs `manny-zabala/test-guardrails/s3-policy-check@<branch>` with `continue-on-error: true` on the step, then asserts `steps.<id>.outcome == expect`. Copy `.github/workflows/proofs.yml` from the `test-proofs` branch as the template.
+Each case has an `expect` of `success` or `failure`, plus `expect_text` (text that must appear in the run record) and, where it matters, `forbid_text` (text that must NOT appear). The workflow runs `manny-zabala/test-guardrails/s3-policy-check@<branch>` with `continue-on-error: true` on the step, then asserts all three: the step outcome, that `expect_text` is in `$RUNNER_TEMP/guardrails-record.json`, and that the record's `outcome` is `pass` or `fail` and never `error`. This makes a job that fails for the wrong reason (a missing file) fail the proof. Copy the proof workflow from the `test-proofs-s3-bucket-policies` branch of test-resource as the template.
 
 Every rule needs at least these cases:
 - **bad** (must fail, message names the rule)
@@ -85,6 +93,7 @@ To get CI to run, the engineer must approve a push and a pull request. Ask once 
 ### 5. Document what to expect
 Update, in the same pass:
 
+- The rule's `# METADATA` block: move each closed gap from `does_not_cover` to `covers`, with the proof.
 - `test-guardrails/README.md`: the rule table (name, what it stops), known limits.
 - `projects/terraform-guardrails/solution.html`, Process tab:
   - "What you should see": a row with the real message, copied from the proof log.

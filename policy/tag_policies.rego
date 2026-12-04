@@ -67,9 +67,18 @@ finding(rule, resource, text) := {
 
 # ---------------------------------------------------------------- findings
 
-# tag_policies.unreadable_tags: tags that depend on something not created yet cannot be read at
-# plan time. It does NOT fail. It passes with a loud, recorded warning, and the next plan checks
-# the live tags.
+# METADATA
+# title: Tags that cannot be read yet
+# description: >-
+#   Tags that depend on something not created yet cannot be read at plan time. This never
+#   fails. It passes with a recorded NOT CHECKED warning, and the next plan checks the live tags.
+# custom:
+#   rule: tag_policies.unreadable_tags
+#   stops: "Nothing. It only warns, and the next plan checks the tags."
+#   covers:
+#     - "Any taggable resource whose tags are unknown until deploy (hand-written plan only, not seen in CI)"
+#   does_not_cover:
+#     - "Nothing known"
 not_checked contains v if {
 	some rc in changed_taggable
 	not known_tags(rc)
@@ -80,7 +89,20 @@ not_checked contains v if {
 	)
 }
 
-# tag_policies.required_tags: all six tags must be there, with a value.
+# METADATA
+# title: The six required tags
+# description: Every taggable resource must have all six Tag Enforcer tags, each with a value.
+# custom:
+#   rule: tag_policies.required_tags
+#   stops: "Resources with a missing or empty required tag."
+#   allows: "Tags that come from the provider default_tags."
+#   covers:
+#     - "Resources being created or updated (proven in CI)"
+#     - "Unchanged (no-op) resources, so old resources are held to the rule (proven in CI)"
+#     - "Resources being deleted are skipped (proven in CI)"
+#   does_not_cover:
+#     - "The VALUE of a tag. Only that it is present and not empty. Allowed lists and email format are not checked."
+#     - "Resources that have no tags_all field in the plan"
 violations contains v if {
 	some rc in changed_taggable
 	tags := known_tags(rc)

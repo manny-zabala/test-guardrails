@@ -1,7 +1,12 @@
 # S3 bucket policy guardrails (group: s3_bucket_policies).
 #
-# Checks every aws_s3_bucket_policy in a Terraform plan. The rules look at the SHAPE of the
+# Checks every S3 bucket policy in a Terraform plan. The rules look at the SHAPE of the
 # policy, never at a bucket name, so they work for any bucket.
+#
+# Each rule has a METADATA block above it that says what it stops, what normal case it must
+# still allow, what it covers, and what it does NOT cover. Keep those blocks true. When a gap is
+# closed, move its line from does_not_cover to covers and say how it was proven. These blocks
+# are the list of gaps the guardrail-policy-proof skill works from.
 #
 # Every rule has a name of the form s3_bucket_policies.<rule>. The name is printed at the end
 # of each failure message. A team can write an exception for one rule on one resource in
@@ -21,13 +26,35 @@ as_array(x) := x if is_array(x)
 
 as_array(x) := [x] if not is_array(x)
 
-# Every bucket policy in the plan, except buckets listed in data/exceptions.json.
+# Every bucket policy the plan lets us read, except resources listed in data/exceptions.json.
+# Two places hold one:
+#   1. the separate resource aws_s3_bucket_policy
+#   2. the inline `policy` on aws_s3_bucket, unless a separate aws_s3_bucket_policy already
+#      covers the same bucket (the provider also copies a live policy into the bucket's own
+#      `policy` field, and we must not report the same policy twice under two names)
+# A resource that is being deleted has no "after", so it is skipped.
 bucket_policies contains p if {
 	some rc in input.resource_changes
 	rc.type == "aws_s3_bucket_policy"
 	not skipped(rc.address)
 	is_string(rc.change.after.policy)
 	p := {"address": rc.address, "doc": json.unmarshal(rc.change.after.policy)}
+}
+
+bucket_policies contains p if {
+	some rc in input.resource_changes
+	rc.type == "aws_s3_bucket"
+	not skipped(rc.address)
+	is_string(rc.change.after.policy)
+	json.is_valid(rc.change.after.policy)
+	not has_separate_policy(rc.change.after.bucket)
+	p := {"address": rc.address, "doc": json.unmarshal(rc.change.after.policy)}
+}
+
+has_separate_policy(bucket_name) if {
+	some other in input.resource_changes
+	other.type == "aws_s3_bucket_policy"
+	other.change.after.bucket == bucket_name
 }
 
 skipped(address) if address in data.exceptions.skip_addresses
@@ -66,9 +93,19 @@ finding(rule, resource, text) := {
 
 # ---------------------------------------------------------------- findings
 
-# s3_bucket_policies.unreadable_policy: a policy that depends on something not created yet
-# cannot be read at plan time. It does NOT fail. It passes with a loud, recorded warning, and
-# the next plan reads the live policy (every value is known by then) and checks it fully.
+# METADATA
+# title: A policy that cannot be read yet
+# description: >-
+#   A bucket policy that depends on something not created yet cannot be read at plan time.
+#   This never fails. It passes with a recorded NOT CHECKED warning, and the next plan reads the
+#   live policy and checks it with every rule.
+# custom:
+#   rule: s3_bucket_policies.unreadable_policy
+#   stops: "Nothing. It only warns, and the next plan checks the policy."
+#   covers:
+#     - "aws_s3_bucket_policy whose policy is known only after deploy (proven in CI)"
+#   does_not_cover:
+#     - "An inline policy on aws_s3_bucket that is unknown. The provider marks that field unknown on every bucket, so it cannot be told from no policy. It is checked on the next plan (not proven with the real AWS provider)."
 not_checked contains v if {
 	some rc in input.resource_changes
 	rc.type == "aws_s3_bucket_policy"
@@ -81,7 +118,20 @@ not_checked contains v if {
 	)
 }
 
-# s3_bucket_policies.whole_bucket_access: access must name a folder, not the whole bucket.
+# METADATA
+# title: Access to the whole bucket
+# description: Access must name a folder, not the whole bucket.
+# custom:
+#   rule: s3_bucket_policies.whole_bucket_access
+#   stops: "A vendor reaching other vendors' folders through a policy that names the whole bucket."
+#   allows: "CloudFront reading through Origin Access Control, tied to one distribution by aws:SourceArn."
+#   covers:
+#     - "aws_s3_bucket_policy (proven in CI)"
+#     - "Unchanged (no-op) policies, so old policies are held to the rule (proven in CI)"
+#     - "NOT YET PROVEN: for_each and module addresses, deleted policies skipped, inline policy on aws_s3_bucket"
+#   does_not_cover:
+#     - "Policies written outside Terraform"
+#     - "Access given through IAM policies or access points"
 violations contains v if {
 	some p in bucket_policies
 	some s in allow_statements(p)
@@ -95,7 +145,17 @@ violations contains v if {
 	)
 }
 
-# s3_bucket_policies.bucket_list_without_folder: listing a bucket must be limited to a folder.
+# METADATA
+# title: Listing the bucket with no folder limit
+# description: Listing a bucket must be limited to a folder with an s3:prefix condition.
+# custom:
+#   rule: s3_bucket_policies.bucket_list_without_folder
+#   stops: "A vendor listing the names of other vendors' folders."
+#   allows: "CloudFront reading through Origin Access Control."
+#   covers:
+#     - "Same places as whole_bucket_access"
+#   does_not_cover:
+#     - "A Condition on s3:prefix that is itself too wide, such as a bare star. Only its presence is checked."
 violations contains v if {
 	some p in bucket_policies
 	some s in allow_statements(p)
@@ -110,7 +170,17 @@ violations contains v if {
 	)
 }
 
-# s3_bucket_policies.open_to_everyone: nothing public.
+# METADATA
+# title: Open to everyone
+# description: Nothing may be public.
+# custom:
+#   rule: s3_bucket_policies.open_to_everyone
+#   stops: "A policy that anyone on the internet can use."
+#   allows: "A public principal limited by aws:PrincipalOrgID or aws:SourceAccount."
+#   covers:
+#     - "Same places as whole_bucket_access"
+#   does_not_cover:
+#     - "Public ACLs and the public access block. Those are separate settings and are not checked (decided out of scope)."
 violations contains v if {
 	some p in bucket_policies
 	some s in allow_statements(p)
@@ -127,7 +197,17 @@ public_principal(s) if s.Principal == "*"
 
 public_principal(s) if "*" in as_array(s.Principal.AWS)
 
-# s3_bucket_policies.unapproved_account: only approved outside accounts (data/approved_accounts.json).
+# METADATA
+# title: An account that is not approved
+# description: Only outside accounts on data/approved_accounts.json may get access.
+# custom:
+#   rule: s3_bucket_policies.unapproved_account
+#   stops: "Giving a bucket to an account Security has not approved."
+#   covers:
+#     - "Same places as whole_bucket_access"
+#     - "Principals written as an account ID or an IAM ARN"
+#   does_not_cover:
+#     - "Principals that are not accounts (services, federated users)"
 violations contains v if {
 	some p in bucket_policies
 	some s in allow_statements(p)
@@ -148,9 +228,18 @@ account_of(who) := m[0][1] if {
 
 account_of(who) := who if regex.match(`^[0-9]{12}$`, who)
 
-# s3_bucket_policies.policy_change_actions: nobody may be given the power to change the policy.
 policy_changing_actions := {"*", "s3:*", "s3:putbucketpolicy", "s3:deletebucketpolicy", "s3:putbucketacl", "s3:put*"}
 
+# METADATA
+# title: Power to change the policy
+# description: Nobody may be given the actions that rewrite the bucket policy or its access.
+# custom:
+#   rule: s3_bucket_policies.policy_change_actions
+#   stops: "A vendor who could remove its own limits by rewriting the policy."
+#   covers:
+#     - "Same places as whole_bucket_access"
+#   does_not_cover:
+#     - "Other wide patterns such as s3:Put* variants beyond the list in the rule"
 violations contains v if {
 	some p in bucket_policies
 	some s in allow_statements(p)
@@ -163,7 +252,16 @@ violations contains v if {
 	)
 }
 
-# s3_bucket_policies.not_forms: "everything except" forms are too easy to get wrong.
+# METADATA
+# title: The "everything except" forms
+# description: NotPrincipal, NotAction and NotResource are too easy to get wrong.
+# custom:
+#   rule: s3_bucket_policies.not_forms
+#   stops: "A policy that grants everything except one item, and so grants far more than intended."
+#   covers:
+#     - "Same places as whole_bucket_access"
+#   does_not_cover:
+#     - "Deny statements that use these forms (they are allowed)"
 violations contains v if {
 	some p in bucket_policies
 	some s in allow_statements(p)
