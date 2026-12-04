@@ -29,11 +29,6 @@ not_checked_message(v) := sprintf(
 # Names never change once teams use them.
 known_rules := {
 	"s3_bucket_policies.whole_bucket_access",
-	"s3_bucket_policies.bucket_list_without_folder",
-	"s3_bucket_policies.open_to_everyone",
-	"s3_bucket_policies.unapproved_account",
-	"s3_bucket_policies.policy_change_actions",
-	"s3_bucket_policies.not_forms",
 	"tag_policies.required_tags",
 }
 

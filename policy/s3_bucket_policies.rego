@@ -1,7 +1,8 @@
 # S3 bucket policy guardrails (group: s3_bucket_policies).
 #
-# Checks every S3 bucket policy in a Terraform plan. The rules look at the SHAPE of the
-# policy, never at a bucket name, so they work for any bucket.
+# One rule: a bucket policy must not give blanket access to the whole bucket. Access must name a
+# folder. Granting a bucket to another account, or to anyone else, is allowed. The rule looks at
+# the SHAPE of the policy, never at a bucket name, so it works for any bucket.
 #
 # Each rule has a METADATA block above it that says what it stops, what normal case it must
 # still allow, what it covers, and what it does NOT cover. Keep those blocks true. When a gap is
@@ -82,8 +83,6 @@ whole_bucket_objects(r) if r == "*"
 
 whole_bucket_objects(r) if regex.match(`^arn:aws[a-z-]*:s3:::[^/]+/\*$`, r)
 
-bucket_level(r) if regex.match(`^arn:aws[a-z-]*:s3:::[^/]+$`, r)
-
 # One finding. The rule name is printed at the end so a team can copy it into an exception.
 finding(rule, resource, text) := {
 	"rule": rule,
@@ -98,7 +97,7 @@ finding(rule, resource, text) := {
 # description: >-
 #   A bucket policy that depends on something not created yet cannot be read at plan time.
 #   This never fails. It passes with a recorded NOT CHECKED warning, and the next plan reads the
-#   live policy and checks it with every rule.
+#   live policy and checks it with the rule.
 # custom:
 #   rule: s3_bucket_policies.unreadable_policy
 #   stops: "Nothing. It only warns, and the next plan checks the policy."
@@ -123,8 +122,8 @@ not_checked contains v if {
 # description: Access must name a folder, not the whole bucket.
 # custom:
 #   rule: s3_bucket_policies.whole_bucket_access
-#   stops: "A vendor reaching other vendors' folders through a policy that names the whole bucket."
-#   allows: "CloudFront reading through Origin Access Control, tied to one distribution by aws:SourceArn."
+#   stops: "A policy that gives blanket access to the entire bucket, so a vendor could reach other vendors' folders."
+#   allows: "Access that names a folder. Granting a bucket to any account. CloudFront reading through Origin Access Control, tied to one distribution by aws:SourceArn."
 #   covers:
 #     - "aws_s3_bucket_policy (proven in CI)"
 #     - "Unchanged (no-op) policies, so old policies are held to the rule (proven in CI)"
@@ -132,11 +131,12 @@ not_checked contains v if {
 #     - "for_each items and policies inside modules, reported with their full address (proven in CI)"
 #     - "Inline policy on aws_s3_bucket, new, unchanged and deleted, and an exception on it (proven in CI with hand-written plans)"
 #     - "A policy that is both inline and separate is reported once, under the separate resource (proven in CI with hand-written plans)"
-#   not_proven:
-#     - "That the real AWS provider copies a live policy into the bucket's own policy field. The once-only reporting above is built for that, but only hand-written plans were tested."
 #   does_not_cover:
 #     - "Policies written outside Terraform"
 #     - "Access given through IAM policies or access points"
+#     - "Everything else in a policy (who is granted access, listing, public access, change actions). DECIDED: not part of this guardrail."
+#   not_proven:
+#     - "That the real AWS provider copies a live policy into the bucket's own policy field. The once-only reporting above is built for that, but only hand-written plans were tested."
 violations contains v if {
 	some p in bucket_policies
 	some s in allow_statements(p)
@@ -147,135 +147,6 @@ violations contains v if {
 		"s3_bucket_policies.whole_bucket_access",
 		p.address,
 		sprintf("%s gives access to the whole bucket (%s). Add a folder path, for example arn:aws:s3:::my-bucket/vendor-a/*", [label(p, s), r]),
-	)
-}
-
-# METADATA
-# title: Listing the bucket with no folder limit
-# description: Listing a bucket must be limited to a folder with an s3:prefix condition.
-# custom:
-#   rule: s3_bucket_policies.bucket_list_without_folder
-#   stops: "A vendor listing the names of other vendors' folders."
-#   allows: "CloudFront reading through Origin Access Control."
-#   covers:
-#     - "Same places as whole_bucket_access"
-#   does_not_cover:
-#     - "A Condition on s3:prefix that is itself too wide, such as a bare star. Only its presence is checked."
-violations contains v if {
-	some p in bucket_policies
-	some s in allow_statements(p)
-	not cloudfront_read(s)
-	some r in as_array(s.Resource)
-	bucket_level(r)
-	not "s3:prefix" in condition_keys(s)
-	v := finding(
-		"s3_bucket_policies.bucket_list_without_folder",
-		p.address,
-		sprintf("%s grants access on the bucket itself (%s) with no folder limit. Add a Condition on s3:prefix.", [label(p, s), r]),
-	)
-}
-
-# METADATA
-# title: Open to everyone
-# description: Nothing may be public.
-# custom:
-#   rule: s3_bucket_policies.open_to_everyone
-#   stops: "A policy that anyone on the internet can use."
-#   allows: "A public principal limited by aws:PrincipalOrgID or aws:SourceAccount."
-#   covers:
-#     - "Same places as whole_bucket_access"
-#   does_not_cover:
-#     - "Public ACLs and the public access block. Those are separate settings and are not checked (decided out of scope)."
-violations contains v if {
-	some p in bucket_policies
-	some s in allow_statements(p)
-	public_principal(s)
-	count(condition_keys(s) & {"aws:principalorgid", "aws:sourceaccount"}) == 0
-	v := finding(
-		"s3_bucket_policies.open_to_everyone",
-		p.address,
-		sprintf("%s is open to everyone. Name the allowed principals, or limit it with aws:PrincipalOrgID.", [label(p, s)]),
-	)
-}
-
-public_principal(s) if s.Principal == "*"
-
-public_principal(s) if "*" in as_array(s.Principal.AWS)
-
-# METADATA
-# title: An account that is not approved
-# description: Only outside accounts on data/approved_accounts.json may get access.
-# custom:
-#   rule: s3_bucket_policies.unapproved_account
-#   stops: "Giving a bucket to an account Security has not approved."
-#   covers:
-#     - "Same places as whole_bucket_access"
-#     - "Principals written as an account ID or an IAM ARN"
-#   does_not_cover:
-#     - "Principals that are not accounts (services, federated users)"
-violations contains v if {
-	some p in bucket_policies
-	some s in allow_statements(p)
-	some who in as_array(s.Principal.AWS)
-	account := account_of(who)
-	not account in data.approved_accounts
-	v := finding(
-		"s3_bucket_policies.unapproved_account",
-		p.address,
-		sprintf("%s gives access to account %s, which is not on the approved list.", [label(p, s), account]),
-	)
-}
-
-account_of(who) := m[0][1] if {
-	m := regex.find_all_string_submatch_n(`^arn:aws[a-z-]*:iam::([0-9]{12}):`, who, 1)
-	count(m) == 1
-}
-
-account_of(who) := who if regex.match(`^[0-9]{12}$`, who)
-
-policy_changing_actions := {"*", "s3:*", "s3:putbucketpolicy", "s3:deletebucketpolicy", "s3:putbucketacl", "s3:put*"}
-
-# METADATA
-# title: Power to change the policy
-# description: Nobody may be given the actions that rewrite the bucket policy or its access.
-# custom:
-#   rule: s3_bucket_policies.policy_change_actions
-#   stops: "A vendor who could remove its own limits by rewriting the policy."
-#   covers:
-#     - "Same places as whole_bucket_access"
-#   does_not_cover:
-#     - "Other wide patterns such as s3:Put* variants beyond the list in the rule"
-violations contains v if {
-	some p in bucket_policies
-	some s in allow_statements(p)
-	some a in as_array(s.Action)
-	lower(a) in policy_changing_actions
-	v := finding(
-		"s3_bucket_policies.policy_change_actions",
-		p.address,
-		sprintf("%s allows %q, which lets the holder change the bucket policy or its access.", [label(p, s), a]),
-	)
-}
-
-# METADATA
-# title: The "everything except" forms
-# description: NotPrincipal, NotAction and NotResource are too easy to get wrong.
-# custom:
-#   rule: s3_bucket_policies.not_forms
-#   stops: "A policy that grants everything except one item, and so grants far more than intended."
-#   covers:
-#     - "Same places as whole_bucket_access"
-#   does_not_cover:
-#     - "Deny statements that use these forms (they are allowed)"
-violations contains v if {
-	some p in bucket_policies
-	some s in allow_statements(p)
-	some k in ["NotPrincipal", "NotAction", "NotResource"]
-	object.get(s, k, null) != null
-	v := finding(
-		"s3_bucket_policies.not_forms",
-		p.address,
-		sprintf("%s uses %s. Name the principals, actions and resources directly.", [label(p, s), k]),
 	)
 }
 

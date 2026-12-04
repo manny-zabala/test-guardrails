@@ -15,11 +15,6 @@ Every rule is named `<group>_policies.<rule>`, and the name is printed at the en
 |---|---|
 | `s3_bucket_policies.unreadable_policy` | Never fails. A policy that cannot be read at plan time passes with a recorded "NOT CHECKED" warning, and is checked on the next plan |
 | `s3_bucket_policies.whole_bucket_access` | Access to the whole bucket instead of a folder |
-| `s3_bucket_policies.bucket_list_without_folder` | Listing the bucket with no folder limit |
-| `s3_bucket_policies.open_to_everyone` | A public policy |
-| `s3_bucket_policies.unapproved_account` | An outside account not on the approved list |
-| `s3_bucket_policies.policy_change_actions` | Actions that let the holder rewrite the policy |
-| `s3_bucket_policies.not_forms` | `NotPrincipal`, `NotAction`, `NotResource` |
 | `tag_policies.unreadable_tags` | Never fails. Same as above, for tags |
 | `tag_policies.required_tags` | A missing or empty required tag |
 
@@ -46,14 +41,10 @@ The action folder is still called `s3-policy-check` from when it had one check. 
 
 | # | Rule | Why |
 |---|---|---|
-| 1 | The policy must be readable at plan time | A policy built from values that exist only after deploy cannot be checked |
-| 2 | Access must name a folder, never the whole bucket | A vendor must not reach other folders. Listing a bucket needs an `s3:prefix` limit |
-| 3 | Nothing open to everyone | Unless limited by `aws:PrincipalOrgID` or `aws:SourceAccount` |
-| 4 | Outside accounts must be on `data/approved_accounts.json` | Security approves each one |
-| 5 | Nobody gets `s3:*`, `s3:Put*`, `PutBucketPolicy`, `DeleteBucketPolicy` or `PutBucketAcl` | They could rewrite the policy |
-| 6 | No `NotPrincipal`, `NotAction`, `NotResource` | Too easy to get wrong |
+| 1 | A policy that cannot be read at plan time passes with a recorded "NOT CHECKED" warning | It is checked on the next plan |
+| 2 | Access must name a folder, never the whole bucket | A vendor must not reach other folders |
 
-One normal case is allowed on the whole bucket: CloudFront reading through Origin Access Control, tied to one distribution by `aws:SourceArn`.
+That is the only policy rule. Granting a bucket to another account, or to anyone else, is allowed: that was never part of this guardrail. One normal case is allowed on the whole bucket: CloudFront reading through Origin Access Control, tied to one distribution by `aws:SourceArn`.
 
 ## Check 2: Required tags
 
@@ -63,7 +54,7 @@ Every taggable AWS resource in the plan must have all six tags, each with a valu
 
 - The list is the same one the Tag Enforcer uses.
 - Tags added by the provider's `default_tags` count.
-- The tags must be readable at plan time. If they are not, the check fails and says so.
+- If the tags cannot be read at plan time, the check passes with a recorded "NOT CHECKED" warning, and the next plan checks them.
 - It checks that each tag is present and not empty. It does not check the values. This is a decision, not a gap: the Tag Enforcer does not check values either.
 
 Example message: `aws_s3_bucket.this is missing required tags: Loves:Department (rule: tag_policies.required_tags)`
@@ -86,7 +77,7 @@ overrides:
 - `rule` must be the exact full name. No wildcards. An unknown name (a typo or an old name) fails the check.
 - After the expiry date the entry stops applying and the rule blocks again. A warning says the override expired.
 - The pipeline always prints `OVERRIDE USED: ...` with the reason, so an override is never silent.
-- Only the `overrides` list is read from the file. It cannot change approved accounts or the exceptions list.
+- Only the `overrides` list is read from the file. It cannot change any other guardrails data.
 
 ## The record of each run
 

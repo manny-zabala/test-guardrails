@@ -1,7 +1,7 @@
 """Keep only the `overrides` list from the team's parsed override file.
 
-A team's file must not be able to change any other guardrails data (approved accounts,
-exceptions), so everything except the `overrides` list is thrown away here.
+A team's file must not be able to change any other guardrails data (the list of items we skip ourselves),
+so everything except the `overrides` list is thrown away here.
 
 Usage: extract_overrides.py parsed.json > overrides.json
 """
