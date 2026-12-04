@@ -128,7 +128,12 @@ not_checked contains v if {
 #   covers:
 #     - "aws_s3_bucket_policy (proven in CI)"
 #     - "Unchanged (no-op) policies, so old policies are held to the rule (proven in CI)"
-#     - "NOT YET PROVEN: for_each and module addresses, deleted policies skipped, inline policy on aws_s3_bucket"
+#     - "Policies being deleted are skipped (proven in CI)"
+#     - "for_each items and policies inside modules, reported with their full address (proven in CI)"
+#     - "Inline policy on aws_s3_bucket, new, unchanged and deleted, and an exception on it (proven in CI with hand-written plans)"
+#     - "A policy that is both inline and separate is reported once, under the separate resource (proven in CI with hand-written plans)"
+#   not_proven:
+#     - "That the real AWS provider copies a live policy into the bucket's own policy field. The once-only reporting above is built for that, but only hand-written plans were tested."
 #   does_not_cover:
 #     - "Policies written outside Terraform"
 #     - "Access given through IAM policies or access points"

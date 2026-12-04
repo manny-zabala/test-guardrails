@@ -107,7 +107,9 @@ Tested in the private repo `test-resource`, with fake AWS keys. Nothing was crea
 ## Known limits
 
 - A policy or tags that depend on something not created yet are unreadable at plan time (even `aws_s3_bucket.x.arn` on a new bucket). They pass with a "NOT CHECKED" warning, which is printed and recorded, and the next plan checks the live values. A bad policy is live until then. Whether unchanged resources show up in the next plan is not yet tested in CI.
-- Only the standard `aws_s3_bucket_policy` resource is checked. Older ways of attaching a policy are not.
+- Bucket policies are read from the separate `aws_s3_bucket_policy` resource and from the inline `policy` on `aws_s3_bucket`. `for_each` items and modules work. Public ACLs and the public access block are not checked, on purpose (not part of this guardrail).
+- A policy that is both inline and separate is reported once, under the separate resource. Built for how the AWS provider copies a live policy into the bucket. Only hand-written plans tested it; the real provider is not proven.
+- An exception on a `for_each` item needs the quotes in the name, for example `resource: 'aws_s3_bucket_policy.each["one"]'`.
 - A team could remove the step from its own pipeline. Requiring it across the GitHub organization closes this, and depends on Love's GitHub plan.
 - Conftest was never run on a laptop. All testing was in GitHub Actions.
 
