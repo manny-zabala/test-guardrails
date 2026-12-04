@@ -106,7 +106,7 @@ Tested in the private repo `test-resource`, with fake AWS keys. Nothing was crea
 
 ## Known limits
 
-- A policy or tags that depend on something not created yet are unreadable at plan time (even `aws_s3_bucket.x.arn` on a new bucket). They pass with a "NOT CHECKED" warning, which is printed and recorded, and the next plan checks the live values. A bad policy is live until then. Whether unchanged resources show up in the next plan is not yet tested in CI.
+- A policy or tags that depend on something not created yet are unreadable at plan time (even `aws_s3_bucket.x.arn` on a new bucket). They pass with a "NOT CHECKED" warning, which is printed and recorded, and the next plan checks the live values. A bad policy is live until then. Proven in CI: an unchanged bad policy is failed by the next plan (hand-written plan; the real AWS provider was not run).
 - Bucket policies are read from the separate `aws_s3_bucket_policy` resource and from the inline `policy` on `aws_s3_bucket`. `for_each` items and modules work. Public ACLs and the public access block are not checked, on purpose (not part of this guardrail).
 - A policy that is both inline and separate is reported once, under the separate resource. Built for how the AWS provider copies a live policy into the bucket. Only hand-written plans tested it; the real provider is not proven.
 - An exception on a `for_each` item needs the quotes in the name, for example `resource: 'aws_s3_bucket_policy.each["one"]'`.
