@@ -1,6 +1,9 @@
 # Tag guardrails (group: tag_policies).
 #
-# Every taggable AWS resource that a Terraform plan creates or updates is checked. The rules
+# Every taggable AWS resource in a Terraform plan is checked, including ones that are not
+# changing (no-op), so old resources are held to the same rule and a resource whose tags were
+# unreadable the first time is checked on the next plan. Resources being deleted are skipped.
+# The rules
 # never mention a resource type or name. Later tag rules (allowed values, email format) go in
 # this same group.
 #
@@ -33,8 +36,9 @@ required := [
 # (the tags after provider default_tags are merged in).
 changed_taggable contains rc if {
 	some rc in input.resource_changes
+	rc.mode == "managed"
 	some action in rc.change.actions
-	action in {"create", "update"}
+	action in {"create", "update", "no-op"}
 	startswith(rc.type, "aws_")
 	not skipped(rc.address)
 	supports_tags(rc)

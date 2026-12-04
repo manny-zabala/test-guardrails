@@ -57,7 +57,7 @@ One normal case is allowed on the whole bucket: CloudFront reading through Origi
 
 ## Check 2: Required tags
 
-Every taggable AWS resource that is created or updated must have all six tags, each with a value:
+Every taggable AWS resource in the plan must have all six tags, each with a value. This includes resources that are not changing, so old resources are held to the rule too (a decision: strict now, and teams can set the tags once with a variable). Resources being deleted are skipped:
 
 `Loves:Application`, `Loves:Department`, `Loves:CostCenter`, `Loves:Environment`, `Loves:FinancialOwner`, `Loves:TechnicalOwner`
 
