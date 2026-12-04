@@ -101,7 +101,7 @@ not_checked contains v if {
 #     - "Unchanged (no-op) resources, so old resources are held to the rule (proven in CI)"
 #     - "Resources being deleted are skipped (proven in CI)"
 #   does_not_cover:
-#     - "The VALUE of a tag. Only that it is present and not empty. Allowed lists and email format are not checked."
+#     - "The VALUE of a tag. Only that it is present and not empty. DECIDED, not a gap: allowed lists and email format are not checked, and the Tag Enforcer does not check values either."
 #     - "Resources that have no tags_all field in the plan"
 violations contains v if {
 	some rc in changed_taggable
