@@ -12,7 +12,10 @@ package lib.overrides
 
 import rego.v1
 
-entries := object.get(data, "overrides", [])
+# Read data.overrides by its exact path. Reading all of `data` would loop back through the rules.
+default entries := []
+
+entries := data.overrides if is_array(data.overrides)
 
 text_fields := ["rule", "resource", "reason", "ticket"]
 
