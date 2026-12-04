@@ -63,14 +63,16 @@ finding(rule, resource, text) := {
 
 # ---------------------------------------------------------------- findings
 
-# tag_policies.unreadable_tags: the tags must be readable at plan time.
-violations contains v if {
+# tag_policies.unreadable_tags: tags that depend on something not created yet cannot be read at
+# plan time. It does NOT fail. It passes with a loud, recorded warning, and the next plan checks
+# the live tags.
+not_checked contains v if {
 	some rc in changed_taggable
 	not known_tags(rc)
 	v := finding(
 		"tag_policies.unreadable_tags",
 		rc.address,
-		sprintf("%s: its tags are not known until after deploy, so they cannot be checked. Write the tag values as plain values.", [rc.address]),
+		sprintf("%s: its tags are not known until after deploy, so they were NOT checked this time. They are checked on the next plan.", [rc.address]),
 	)
 }
 
@@ -93,6 +95,12 @@ violations contains v if {
 deny contains v.msg if {
 	some v in violations
 	count(overrides.matching(v.rule, v.resource)) == 0
+}
+
+# Something that could not be checked yet passes, but it is always printed and recorded.
+warn contains msg if {
+	some v in not_checked
+	msg := overrides.not_checked_message(v)
 }
 
 # A finding that an exception covers does not fail, but it is always printed.

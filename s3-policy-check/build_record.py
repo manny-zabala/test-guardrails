@@ -24,9 +24,13 @@ if have_result:
             failures += [x.get("msg", "") for x in item.get("failures") or []]
             warnings += [x.get("msg", "") for x in item.get("warnings") or []]
 
-overrides_used, overrides_expired, other_warnings = [], [], []
+overrides_used, overrides_expired, not_checked, other_warnings = [], [], [], []
 for w in warnings:
-    if w.startswith("OVERRIDE USED") and "#record=" in w:
+    if w.startswith("NOT CHECKED") and "#record=" in w:
+        item = json.loads(w.split("#record=", 1)[1])
+        item["message"] = w.split(" #record=", 1)[0]
+        not_checked.append(item)
+    elif w.startswith("OVERRIDE USED") and "#record=" in w:
         overrides_used.append(json.loads(w.split("#record=", 1)[1]))
     elif w.startswith("OVERRIDE EXPIRED"):
         overrides_expired.append(w)
@@ -55,6 +59,7 @@ record = {
     "failures": failures,
     "overrides_used": overrides_used,
     "overrides_expired": overrides_expired,
+    "not_checked": not_checked,
     "warnings": other_warnings,
 }
 
@@ -64,6 +69,9 @@ with open(record_path, "w", encoding="utf-8") as f:
 print("::group::Guardrails record")
 print(json.dumps(record, indent=2))
 print("::endgroup::")
+
+for n in not_checked:
+    print(f"::warning title=Guardrails could not check this yet::{n['message']}")
 
 for o in overrides_used:
     print(
@@ -94,6 +102,8 @@ if summary_path:
             for o in overrides_used
         ]
         lines += [""]
+    if not_checked:
+        lines += ["**Not checked yet (will be checked on the next plan)**", ""] + [f"- {n['message']}" for n in not_checked] + [""]
     if overrides_expired:
         lines += ["**Expired overrides (no longer apply)**", ""] + [f"- {m}" for m in overrides_expired] + [""]
     with open(summary_path, "a", encoding="utf-8") as f:

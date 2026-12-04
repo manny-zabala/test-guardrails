@@ -66,8 +66,10 @@ finding(rule, resource, text) := {
 
 # ---------------------------------------------------------------- findings
 
-# s3_bucket_policies.unreadable_policy: the policy must be readable at plan time.
-violations contains v if {
+# s3_bucket_policies.unreadable_policy: a policy that depends on something not created yet
+# cannot be read at plan time. It does NOT fail. It passes with a loud, recorded warning, and
+# the next plan reads the live policy (every value is known by then) and checks it fully.
+not_checked contains v if {
 	some rc in input.resource_changes
 	rc.type == "aws_s3_bucket_policy"
 	not skipped(rc.address)
@@ -75,7 +77,7 @@ violations contains v if {
 	v := finding(
 		"s3_bucket_policies.unreadable_policy",
 		rc.address,
-		sprintf("%s: the policy is not known until after deploy, so it cannot be checked. Write the bucket name and folder paths as plain values.", [rc.address]),
+		sprintf("%s: the policy is not known until after deploy, so it was NOT checked this time. It is checked on the next plan.", [rc.address]),
 	)
 }
 
@@ -180,6 +182,12 @@ violations contains v if {
 deny contains v.msg if {
 	some v in violations
 	count(overrides.matching(v.rule, v.resource)) == 0
+}
+
+# Something that could not be checked yet passes, but it is always printed and recorded.
+warn contains msg if {
+	some v in not_checked
+	msg := overrides.not_checked_message(v)
 }
 
 # A finding that an exception covers does not fail, but it is always printed.

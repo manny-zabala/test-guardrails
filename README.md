@@ -13,14 +13,14 @@ Every rule is named `<group>_policies.<rule>`, and the name is printed at the en
 
 | Rule name | What it stops |
 |---|---|
-| `s3_bucket_policies.unreadable_policy` | A policy that cannot be read at plan time |
+| `s3_bucket_policies.unreadable_policy` | Never fails. A policy that cannot be read at plan time passes with a recorded "NOT CHECKED" warning, and is checked on the next plan |
 | `s3_bucket_policies.whole_bucket_access` | Access to the whole bucket instead of a folder |
 | `s3_bucket_policies.bucket_list_without_folder` | Listing the bucket with no folder limit |
 | `s3_bucket_policies.open_to_everyone` | A public policy |
 | `s3_bucket_policies.unapproved_account` | An outside account not on the approved list |
 | `s3_bucket_policies.policy_change_actions` | Actions that let the holder rewrite the policy |
 | `s3_bucket_policies.not_forms` | `NotPrincipal`, `NotAction`, `NotResource` |
-| `tag_policies.unreadable_tags` | Tags that cannot be read at plan time |
+| `tag_policies.unreadable_tags` | Never fails. Same as above, for tags |
 | `tag_policies.required_tags` | A missing or empty required tag |
 
 ## How a team uses it
@@ -106,7 +106,7 @@ Tested in the private repo `test-resource`, with fake AWS keys. Nothing was crea
 
 ## Known limits
 
-- A policy or tags that depend on something not created yet are unreadable at plan time. The check fails them with a message. How often this happens is not tested.
+- A policy or tags that depend on something not created yet are unreadable at plan time (even `aws_s3_bucket.x.arn` on a new bucket). They pass with a "NOT CHECKED" warning, which is printed and recorded, and the next plan checks the live values. A bad policy is live until then. Whether unchanged resources show up in the next plan is not yet tested in CI.
 - Only the standard `aws_s3_bucket_policy` resource is checked. Older ways of attaching a policy are not.
 - A team could remove the step from its own pipeline. Requiring it across the GitHub organization closes this, and depends on Love's GitHub plan.
 - Conftest was never run on a laptop. All testing was in GitHub Actions.

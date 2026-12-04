@@ -17,17 +17,23 @@ default entries := []
 
 entries := data.overrides if is_array(data.overrides)
 
-# Every rule name an exception may use. Add a rule here when you add it to a policy file.
+# The line printed when something could not be read at plan time and so was not checked.
+# It passes, and ends with the details as JSON so the record can read them.
+not_checked_message(v) := sprintf(
+	"NOT CHECKED: %s #record=%s",
+	[v.msg, json.marshal({"rule": v.rule, "resource": v.resource})],
+)
+
+# Every rule name an exception may use (rules that can fail). Add a rule here when you add it
+# to a policy file. The two "unreadable" rules never fail, so they need no exception.
 # Names never change once teams use them.
 known_rules := {
-	"s3_bucket_policies.unreadable_policy",
 	"s3_bucket_policies.whole_bucket_access",
 	"s3_bucket_policies.bucket_list_without_folder",
 	"s3_bucket_policies.open_to_everyone",
 	"s3_bucket_policies.unapproved_account",
 	"s3_bucket_policies.policy_change_actions",
 	"s3_bucket_policies.not_forms",
-	"tag_policies.unreadable_tags",
 	"tag_policies.required_tags",
 }
 
