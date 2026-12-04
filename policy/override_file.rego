@@ -14,6 +14,13 @@ deny contains msg if {
 	msg := sprintf("guardrails-overrides.yaml, entry %d is incomplete. Every entry needs rule, resource, reason, ticket and expires (YYYY-MM-DD).", [i + 1])
 }
 
+deny contains msg if {
+	some i, o in overrides.entries
+	overrides.valid(o)
+	not o.rule in overrides.known_rules
+	msg := sprintf("guardrails-overrides.yaml, entry %d: unknown rule %q. Use the full name printed at the end of the failure message, for example tag_policies.required_tags.", [i + 1, o.rule])
+}
+
 warn contains msg if {
 	some o in overrides.entries
 	overrides.valid(o)

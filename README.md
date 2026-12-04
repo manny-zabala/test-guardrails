@@ -2,10 +2,26 @@
 
 Shared checks that other repos add to their pipeline. This repo is a trial of the idea. Today it has two checks:
 
-1. **S3 bucket policies** (`policy/s3_bucket_policy.rego`)
-2. **Required tags** (`policy/required_tags.rego`)
+1. **S3 bucket policies** (`policy/s3_bucket_policies.rego`, rules `s3_bucket_policies.*`)
+2. **Tags** (`policy/tag_policies.rego`, rules `tag_policies.*`)
 
 **Every check always runs, and every check must pass.** Teams do not choose which ones apply. To add a check, add a new `.rego` file to `policy/`. It runs for every team that uses this repo.
+
+## Rule names
+
+Every rule is named `<group>_policies.<rule>`, and the name is printed at the end of each failure message as `(rule: ...)`. Teams copy that name into an exception. Names never change once teams use them. A new rule also goes in `known_rules` in `policy/lib/overrides.rego`.
+
+| Rule name | What it stops |
+|---|---|
+| `s3_bucket_policies.unreadable_policy` | A policy that cannot be read at plan time |
+| `s3_bucket_policies.whole_bucket_access` | Access to the whole bucket instead of a folder |
+| `s3_bucket_policies.bucket_list_without_folder` | Listing the bucket with no folder limit |
+| `s3_bucket_policies.open_to_everyone` | A public policy |
+| `s3_bucket_policies.unapproved_account` | An outside account not on the approved list |
+| `s3_bucket_policies.policy_change_actions` | Actions that let the holder rewrite the policy |
+| `s3_bucket_policies.not_forms` | `NotPrincipal`, `NotAction`, `NotResource` |
+| `tag_policies.unreadable_tags` | Tags that cannot be read at plan time |
+| `tag_policies.required_tags` | A missing or empty required tag |
 
 ## How a team uses it
 
@@ -50,7 +66,7 @@ Every taggable AWS resource that is created or updated must have all six tags, e
 - The tags must be readable at plan time. If they are not, the check fails and says so.
 - It checks that each tag is present and not empty. It does not check the values yet.
 
-Example message: `aws_s3_bucket.this is missing required tags: Loves:Department`
+Example message: `aws_s3_bucket.this is missing required tags: Loves:Department (rule: tag_policies.required_tags)`
 
 ## Overrides (a team skips one rule on one resource, with a reason)
 
@@ -58,7 +74,7 @@ A team adds `guardrails-overrides.yaml` at the root of its own repo:
 
 ```yaml
 overrides:
-  - rule: required_tags               # the check: s3_bucket_policy or required_tags
+  - rule: tag_policies.required_tags  # the full rule name, from the end of the failure message
     resource: aws_s3_bucket.legacy    # the exact Terraform address
     reason: Old bucket, owner is leaving, deleting in January
     ticket: LSM-12345
@@ -67,6 +83,7 @@ overrides:
 
 - The check skips that rule on that resource only. Everything else is still checked.
 - Every entry needs `rule`, `resource`, `reason`, `ticket` and `expires`. A missing field or a bad date fails the check.
+- `rule` must be the exact full name. No wildcards. An unknown name (a typo or an old name) fails the check.
 - After the expiry date the entry stops applying and the rule blocks again. A warning says the override expired.
 - The pipeline always prints `OVERRIDE USED: ...` with the reason, so an override is never silent.
 - Only the `overrides` list is read from the file. It cannot change approved accounts or the exceptions list.
@@ -94,6 +111,8 @@ Tested in the private repo `test-resource`, with fake AWS keys. Nothing was crea
 - A team could remove the step from its own pipeline. Requiring it across the GitHub organization closes this, and depends on Love's GitHub plan.
 - Conftest was never run on a laptop. All testing was in GitHub Actions.
 
-## Versions
+## How rules are released
 
-Teams point at `@main` in this trial. For real use, tag releases (`@v1`) so a rule change reaches teams only when they move to the new version.
+There are no version numbers. Teams point at `@main`, and a rule change is released by merging it to `main`. Every team gets it the next time its pipeline runs, so teams have nothing to keep up with and we have no versions to track.
+
+Because a change reaches everyone at once, a new rule is tested first in the trial repos. A new rule can make a pipeline fail that passed yesterday. The message says what to fix, and a team that needs more time can write an exception with a reason.

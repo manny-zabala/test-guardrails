@@ -3,7 +3,7 @@
 # A team writes overrides in guardrails-overrides.yaml in its own repo. The action reads
 # that file and loads only its `overrides` list as data.overrides. Each entry:
 #
-#   - rule: required_tags                 # the check name (the name of the rule file)
+#   - rule: tag_policies.required_tags    # the full rule name, printed at the end of the failure message
 #     resource: aws_s3_bucket.legacy      # the exact Terraform address
 #     reason: Old bucket, deleted in January
 #     ticket: LSM-12345
@@ -16,6 +16,20 @@ import rego.v1
 default entries := []
 
 entries := data.overrides if is_array(data.overrides)
+
+# Every rule name an exception may use. Add a rule here when you add it to a policy file.
+# Names never change once teams use them.
+known_rules := {
+	"s3_bucket_policies.unreadable_policy",
+	"s3_bucket_policies.whole_bucket_access",
+	"s3_bucket_policies.bucket_list_without_folder",
+	"s3_bucket_policies.open_to_everyone",
+	"s3_bucket_policies.unapproved_account",
+	"s3_bucket_policies.policy_change_actions",
+	"s3_bucket_policies.not_forms",
+	"tag_policies.unreadable_tags",
+	"tag_policies.required_tags",
+}
 
 text_fields := ["rule", "resource", "reason", "ticket"]
 
@@ -53,12 +67,12 @@ matching(rule, resource) := {o |
 }
 
 # The line the pipeline prints. It ends with the details as JSON so the record can read them.
-used_message(rule, violation, o) := sprintf(
+used_message(violation, o) := sprintf(
 	"OVERRIDE USED: %s on %s. Reason: %s. Ticket: %s. Expires: %s. Would have failed with: %s #record=%s",
 	[
-		rule, violation.resource, o.reason, o.ticket, substring(sprintf("%v", [o.expires]), 0, 10), violation.msg,
+		violation.rule, violation.resource, o.reason, o.ticket, substring(sprintf("%v", [o.expires]), 0, 10), violation.msg,
 		json.marshal({
-			"rule": rule,
+			"rule": violation.rule,
 			"resource": violation.resource,
 			"reason": o.reason,
 			"ticket": o.ticket,
