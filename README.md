@@ -24,7 +24,7 @@ The team keeps its own pipeline. It adds **one step** after `terraform plan` and
 
 ```yaml
 - name: Check guardrails
-  uses: manny-zabala/test-guardrails/s3-policy-check@main
+  uses: manny-zabala/test-guardrails/guardrails-check@main
   with:
     plan-file: tfplan
 ```
@@ -35,7 +35,6 @@ The team keeps its own pipeline. It adds **one step** after `terraform plan` and
 - Put the step wherever the plan file exists: right after plan, or just before apply if apply is a separate job.
 - It needs only `bash` on the runner. No Python. If Conftest is already installed (for example in the CI image) it is used. If not, the step downloads it with `curl`, and fails with a clear message if `curl` is missing.
 
-The action folder is still called `s3-policy-check` from when it had one check. Rename it before real use.
 
 ## Check 1: S3 bucket policies (no bucket names anywhere)
 

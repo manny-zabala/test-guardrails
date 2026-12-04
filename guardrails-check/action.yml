@@ -1,4 +1,4 @@
-name: S3 bucket policy check
+name: Guardrails check
 description: >-
   Checks a Terraform plan against the guardrails in this repo (bucket policies, required tags).
   Add it as one step after `terraform plan` and before `terraform apply`. It does not run
