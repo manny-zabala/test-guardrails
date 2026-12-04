@@ -1,7 +1,7 @@
 # Shared helpers for overrides. This file has no rules of its own, so it never fails a plan.
 #
-# A team writes overrides in guardrails-overrides.yaml in its own repo. The action copies
-# that file into its own data folder, so it loads as data.team. The rules read ONLY
+# A team writes overrides in guardrails-overrides.yaml in its own repo. The action wraps
+# that file under a `team:` key, so it loads as data.team. The rules read ONLY
 # data.team.overrides, so nothing else in the file can reach our data. Each entry:
 #
 #   - rule: tag_policies.required_tags    # the full rule name, printed at the end of the failure message
