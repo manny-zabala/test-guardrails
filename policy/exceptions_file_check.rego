@@ -2,7 +2,7 @@
 #
 # An entry with a missing reason, ticket, rule, resource or a bad date fails the check, so
 # nobody can slip in a bare "skip". An expired entry stops applying, and a warning says so.
-package override_file
+package exceptions_file_check
 
 import rego.v1
 
