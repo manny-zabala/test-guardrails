@@ -1,7 +1,8 @@
 # Shared helpers for overrides. This file has no rules of its own, so it never fails a plan.
 #
-# A team writes overrides in guardrails-overrides.yaml in its own repo. The action reads
-# that file and loads only its `overrides` list as data.overrides. Each entry:
+# A team writes overrides in guardrails-overrides.yaml in its own repo. The action wraps
+# that file under a `team:` key, so it loads as data.team. The rules read ONLY
+# data.team.overrides, so nothing else in the file can reach our data. Each entry:
 #
 #   - rule: tag_policies.required_tags    # the full rule name, printed at the end of the failure message
 #     resource: aws_s3_bucket.legacy      # the exact Terraform address
@@ -12,13 +13,13 @@ package lib.overrides
 
 import rego.v1
 
-# Read data.overrides by its exact path. Reading all of `data` would loop back through the rules.
+# Read data.team.overrides by its exact path. Reading all of `data` would loop back through the rules.
 default entries := []
 
-entries := data.overrides if is_array(data.overrides)
+entries := data.team.overrides if is_array(data.team.overrides)
 
 # The line printed when something could not be read at plan time and so was not checked.
-# It passes, and ends with the details as JSON so the record can read them.
+# It passes, and ends with the details as JSON so the daily job can read them.
 not_checked_message(v) := sprintf(
 	"NOT CHECKED: %s #record=%s",
 	[v.msg, json.marshal({"rule": v.rule, "resource": v.resource})],

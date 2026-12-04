@@ -6,7 +6,7 @@ description: Add or change a Terraform guardrail rule (in the test-guardrails re
 Every guardrail rule goes through this loop before it counts as done. The goal: nothing is "believed to work". Each claim is either **proven** (a CI run or a local run that shows it) or written down as **not proven**, with what to expect.
 
 Where things are:
-- **This repo (test-guardrails):** the rules (`policy/`), the shared step (`s3-policy-check/`), approved data (`data/`), and this skill. Rule changes are released by merging to `main`.
+- **This repo (test-guardrails):** the rules (`policy/`), the shared step (`guardrails-check/`), approved data (`data/`), and this skill. Rule changes are released by merging to `main`.
 - **The test pipeline repo (test-resource, a sibling folder, private):** fake AWS keys, nothing is created in AWS. The proof workflows and fixtures live here, on branches named `test-proofs-<rule>`.
 - **The engineer's PEA repo (a sibling folder):** the documents for managers and architects, in `projects/terraform-guardrails/` (`solution.html`, `pitch.html`, `README.md`). The documents in step 5 are there, not here.
 
@@ -63,7 +63,7 @@ For each gap, in order:
 
 1. **Explain it in plain words** with a small example. If the answer depends on what Terraform does, **prove Terraform's behavior first** with a local plan (fake keys, or `terraform_data`), and show the plan output.
 2. **Decide with the engineer.** Give a recommendation and the cost. Do not re-litigate settled decisions.
-3. **Build it.** Edit the rule, `known_rules`, `build_record.py` if the record changes. Do not add a new rule name unless the engineer asked for one (see Scope).
+3. **Build it.** Edit the rule, `known_rules`, `build_record.sh` if the record changes. Do not add a new rule name unless the engineer asked for one (see Scope).
 4. **Write the proof** (see "How to prove" below).
 5. **Commit locally** in `test-guardrails` (and `test-resource` for fixtures), one commit per gap, message starts with "Gap N:".
 6. Move to the next gap. Do not push yet unless asked.
@@ -71,7 +71,7 @@ For each gap, in order:
 ### 4. How to prove
 Use a **proof workflow** in `test-resource`, branch `test-proofs-<rule>`, with one folder per case: `proofs/<case>/plan-fixture.json` (hand-written plan, use the real plan JSON shape: `resource_changes[].change.actions/before/after/after_unknown`), and `proofs/<case>/guardrails-overrides.yaml` if the case needs exceptions. Name the plan file `plan-fixture.json`, **not** `plan.json` (it is in `.gitignore`).
 
-Each case has an `expect` of `success` or `failure`, plus `expect_text` (text that must appear in the run record) and, where it matters, `forbid_text` (text that must NOT appear). The workflow runs `manny-zabala/test-guardrails/s3-policy-check@<branch>` with `continue-on-error: true` on the step, then asserts all three: the step outcome, that `expect_text` is in `$RUNNER_TEMP/guardrails-record.json`, and that the record's `outcome` is `pass` or `fail` and never `error`. This makes a job that fails for the wrong reason (a missing file) fail the proof. Copy the proof workflow from the `test-proofs-s3-bucket-policies` branch of test-resource as the template.
+Each case has an `expect` of `success` or `failure`, plus `expect_text` (text that must appear in the run record) and, where it matters, `forbid_text` (text that must NOT appear). The workflow runs `manny-zabala/test-guardrails/guardrails-check@<branch>` with `continue-on-error: true` on the step, then asserts all three: the step outcome, that `expect_text` is in `$RUNNER_TEMP/guardrails-record.json`, and that the record's `outcome` is `pass` or `fail` and never `error`. This makes a job that fails for the wrong reason (a missing file) fail the proof. Copy the proof workflow from the `test-proofs-s3-bucket-policies` branch of test-resource as the template.
 
 Every rule needs at least these cases:
 - **bad** (must fail, message names the rule)
