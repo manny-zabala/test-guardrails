@@ -63,7 +63,7 @@ For each gap, in order:
 
 1. **Explain it in plain words** with a small example. If the answer depends on what Terraform does, **prove Terraform's behavior first** with a local plan (fake keys, or `terraform_data`), and show the plan output.
 2. **Decide with the engineer.** Give a recommendation and the cost. Do not re-litigate settled decisions.
-3. **Build it.** Edit the rule, `known_rules`, `build_record.py` if the record changes. Do not add a new rule name unless the engineer asked for one (see Scope).
+3. **Build it.** Edit the rule, `known_rules`, `build_record.sh` if the record changes. Do not add a new rule name unless the engineer asked for one (see Scope).
 4. **Write the proof** (see "How to prove" below).
 5. **Commit locally** in `test-guardrails` (and `test-resource` for fixtures), one commit per gap, message starts with "Gap N:".
 6. Move to the next gap. Do not push yet unless asked.

@@ -4,6 +4,7 @@ description: >-
   Add it as one step after `terraform plan` and before `terraform apply`. It does not run
   Terraform plan and does not need AWS access. A team can override one finding on one
   resource with a reason, a ticket and an expiry date. Every run writes a small record.
+  It needs only bash, and curl only when Conftest is not already installed. No Python.
 
 inputs:
   plan-file:
@@ -16,19 +17,30 @@ inputs:
     description: The team's override file, as a path from the root of the repo. It is optional.
     default: "guardrails-overrides.yaml"
   conftest-version:
-    description: Version of the Conftest checker to install
+    description: Version of the Conftest checker to install, when it is not already installed
     default: "0.56.0"
 
 runs:
   using: composite
   steps:
-    - name: Install Conftest
+    - name: Find or install Conftest
       shell: bash
       env:
         CONFTEST_VERSION: ${{ inputs.conftest-version }}
       run: |
-        curl -sSfL "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C "$RUNNER_TEMP" conftest
-        "$RUNNER_TEMP/conftest" --version
+        if command -v conftest >/dev/null 2>&1; then
+          CONFTEST="$(command -v conftest)"
+          echo "Using the Conftest that is already installed: $CONFTEST"
+        else
+          if ! command -v curl >/dev/null 2>&1; then
+            echo "::error::Conftest is not installed and curl is missing. Add Conftest to the CI image (or add curl)."
+            exit 1
+          fi
+          curl -sSfL "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" | tar -xz -C "$RUNNER_TEMP" conftest
+          CONFTEST="$RUNNER_TEMP/conftest"
+        fi
+        echo "CONFTEST=$CONFTEST" >> "$GITHUB_ENV"
+        "$CONFTEST" --version
 
     - name: Read the plan
       shell: bash
@@ -45,16 +57,15 @@ runs:
       shell: bash
       env:
         OVERRIDES_FILE: ${{ inputs.overrides-file }}
-        ACTION_PATH: ${{ github.action_path }}
       run: |
-        mkdir -p "$RUNNER_TEMP/team-data"
+        # The team's file is loaded under its own name (data.team). The rules read only
+        # data.team.overrides, so nothing else the team writes in the file can reach our data.
+        mkdir -p "$RUNNER_TEMP/team-data/team"
         if [ -f "$OVERRIDES_FILE" ]; then
-          "$RUNNER_TEMP/conftest" parse "$OVERRIDES_FILE" > "$RUNNER_TEMP/overrides-parsed.json"
-          # Keep only the overrides list. The file cannot change any other guardrails data.
-          python3 "$ACTION_PATH/extract_overrides.py" "$RUNNER_TEMP/overrides-parsed.json" > "$RUNNER_TEMP/team-data/overrides.json"
+          cp "$OVERRIDES_FILE" "$RUNNER_TEMP/team-data/team/overrides.yaml"
           echo "Using overrides from $OVERRIDES_FILE"
         else
-          echo '{"overrides": []}' > "$RUNNER_TEMP/team-data/overrides.json"
+          printf 'overrides: []\n' > "$RUNNER_TEMP/team-data/team/overrides.yaml"
           echo "No overrides file ($OVERRIDES_FILE). Nothing is overridden."
         fi
 
@@ -68,17 +79,18 @@ runs:
         # Every rule file in policy/ runs. Teams do not pick which checks apply.
         args=(--policy "$ACTION_PATH/../policy" --data "$ACTION_PATH/../data" --data "$RUNNER_TEMP/team-data" --all-namespaces --no-color)
         # A JSON copy for the record. It never fails this step.
-        "$RUNNER_TEMP/conftest" test "$RUNNER_TEMP/plan.json" "${args[@]}" --output json > "$RUNNER_TEMP/result.json" || true
+        "$CONFTEST" test "$RUNNER_TEMP/plan.json" "${args[@]}" --output json > "$RUNNER_TEMP/result.json" || true
         # The readable copy. Its exit code decides pass or fail.
-        "$RUNNER_TEMP/conftest" test "$RUNNER_TEMP/plan.json" "${args[@]}"
+        "$CONFTEST" test "$RUNNER_TEMP/plan.json" "${args[@]}" 2>&1 | tee "$RUNNER_TEMP/readable.txt"
 
     - name: Write the record
       if: always()
       shell: bash
       env:
         ACTION_PATH: ${{ github.action_path }}
+        CHECK_OUTCOME: ${{ steps.check.outcome }}
       run: |
-        python3 "$ACTION_PATH/build_record.py" "$RUNNER_TEMP/result.json" "$RUNNER_TEMP/guardrails-record.json"
+        bash "$ACTION_PATH/build_record.sh"
         rm -f "$RUNNER_TEMP/plan.json"
 
     - name: Fail the job if a check failed

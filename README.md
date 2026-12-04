@@ -33,7 +33,7 @@ The team keeps its own pipeline. It adds **one step** after `terraform plan` and
 - If any rule breaks, the step fails, apply does not run, and the message says what to fix.
 - It needs `terraform` on the runner (the pipeline already has it) to turn the plan into text. If the plan is already a `.json` file, it is used as is.
 - Put the step wherever the plan file exists: right after plan, or just before apply if apply is a separate job.
-- The step downloads the Conftest checker on every run. If the runner cannot do that, put Conftest in the CI image instead.
+- It needs only `bash` on the runner. No Python. If Conftest is already installed (for example in the CI image) it is used. If not, the step downloads it with `curl`, and fails with a clear message if `curl` is missing.
 
 The action folder is still called `s3-policy-check` from when it had one check. Rename it before real use.
 
@@ -81,7 +81,7 @@ overrides:
 
 ## The record of each run
 
-Every run writes `guardrails-record.json` on the runner (repo, run, commit, who ran it, pass or fail, every override used with its reason). It is printed in the job log under "Guardrails record" and added to the job summary. Uploading it to a central bucket is not built yet.
+Every run writes `guardrails-record.json` on the runner: repo, run, commit, who ran it, `pass`, `fail` or `error`, and the full Conftest result pasted in as `result` (every failure, every `OVERRIDE USED`, every expired exception, every `NOT CHECKED`). `error` means Conftest gave no result at all, for example a broken exceptions file. The record is printed in the job log under "Guardrails record", and a short summary goes on the job summary page. Uploading it to a central bucket is not built yet.
 
 ## Exceptions we approve ourselves
 
