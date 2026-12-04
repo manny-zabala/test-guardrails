@@ -64,7 +64,7 @@ Every taggable AWS resource in the plan must have all six tags, each with a valu
 - The list is the same one the Tag Enforcer uses.
 - Tags added by the provider's `default_tags` count.
 - The tags must be readable at plan time. If they are not, the check fails and says so.
-- It checks that each tag is present and not empty. It does not check the values yet.
+- It checks that each tag is present and not empty. It does not check the values. This is a decision, not a gap: the Tag Enforcer does not check values either.
 
 Example message: `aws_s3_bucket.this is missing required tags: Loves:Department (rule: tag_policies.required_tags)`
 
