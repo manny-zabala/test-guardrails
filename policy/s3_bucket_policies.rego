@@ -11,7 +11,7 @@
 #
 # Every rule has a name of the form s3_bucket_policies.<rule>. The name is printed at the end
 # of each failure message. A team can write an exception for one rule on one resource in
-# guardrails-overrides.yaml (see policy/lib/overrides.rego). Rule names never change once
+# guardrails-exceptions.yaml (see policy/lib/exceptions.rego). Rule names never change once
 # teams use them, because their exception files point at them.
 #
 # Run:  conftest test plan.json --policy policy --data data --all-namespaces
@@ -19,7 +19,7 @@ package s3_bucket_policies
 
 import rego.v1
 
-import data.lib.overrides
+import data.lib.exceptions
 
 # ---------------------------------------------------------------- helpers
 
@@ -27,7 +27,7 @@ as_array(x) := x if is_array(x)
 
 as_array(x) := [x] if not is_array(x)
 
-# Every bucket policy the plan lets us read, except resources listed in data/exceptions.json.
+# Every bucket policy the plan lets us read, except resources listed in data/standing-exceptions.json.
 # Two places hold one:
 #   1. the separate resource aws_s3_bucket_policy
 #   2. the inline `policy` on aws_s3_bucket, unless a separate aws_s3_bucket_policy already
@@ -58,7 +58,7 @@ has_separate_policy(bucket_name) if {
 	other.change.after.bucket == bucket_name
 }
 
-skipped(address) if address in data.exceptions.skip_addresses
+skipped(address) if address in data.standing_exceptions.skip_addresses
 
 allow_statements(p) := [s |
 	some s in as_array(p.doc.Statement)
@@ -155,18 +155,18 @@ violations contains v if {
 # A finding fails the check, unless an active exception covers that rule on that resource.
 deny contains v.msg if {
 	some v in violations
-	count(overrides.matching(v.rule, v.resource)) == 0
+	count(exceptions.matching(v.rule, v.resource)) == 0
 }
 
 # Something that could not be checked yet passes, but it is always printed and recorded.
 warn contains msg if {
 	some v in not_checked
-	msg := overrides.not_checked_message(v)
+	msg := exceptions.not_checked_message(v)
 }
 
 # A finding that an exception covers does not fail, but it is always printed.
 warn contains msg if {
 	some v in violations
-	some o in overrides.matching(v.rule, v.resource)
-	msg := overrides.used_message(v, o)
+	some o in exceptions.matching(v.rule, v.resource)
+	msg := exceptions.used_message(v, o)
 }

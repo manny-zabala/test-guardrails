@@ -1,22 +1,22 @@
-# Shared helpers for overrides. This file has no rules of its own, so it never fails a plan.
+# Shared helpers for exceptions. This file has no rules of its own, so it never fails a plan.
 #
-# A team writes overrides in guardrails-overrides.yaml in its own repo. The action wraps
+# A team writes exceptions in guardrails-exceptions.yaml in its own repo. The action wraps
 # that file under a `team:` key, so it loads as data.team. The rules read ONLY
-# data.team.overrides, so nothing else in the file can reach our data. Each entry:
+# data.team.exceptions, so nothing else in the file can reach our data. Each entry:
 #
 #   - rule: tag_policies.required_tags    # the full rule name, printed at the end of the failure message
 #     resource: aws_s3_bucket.legacy      # the exact Terraform address
 #     reason: Old bucket, deleted in January
 #     ticket: LSM-12345
 #     expires: 2027-03-01                 # YYYY-MM-DD, the last day it applies
-package lib.overrides
+package lib.exceptions
 
 import rego.v1
 
-# Read data.team.overrides by its exact path. Reading all of `data` would loop back through the rules.
+# Read data.team.exceptions by its exact path. Reading all of `data` would loop back through the rules.
 default entries := []
 
-entries := data.team.overrides if is_array(data.team.overrides)
+entries := data.team.exceptions if is_array(data.team.exceptions)
 
 # The line printed when something could not be read at plan time and so was not checked.
 # It passes, and ends with the details as JSON so the daily job can read them.
@@ -60,7 +60,7 @@ active(o) if {
 	expiry_ns(o) + one_day_ns > time.now_ns()
 }
 
-# Active overrides for one rule on one resource.
+# Active exceptions for one rule on one resource.
 matching(rule, resource) := {o |
 	some o in entries
 	active(o)
@@ -70,7 +70,7 @@ matching(rule, resource) := {o |
 
 # The line the pipeline prints. It ends with the details as JSON so the record can read them.
 used_message(violation, o) := sprintf(
-	"OVERRIDE USED: %s on %s. Reason: %s. Ticket: %s. Expires: %s. Would have failed with: %s #record=%s",
+	"EXCEPTION USED: %s on %s. Reason: %s. Ticket: %s. Expires: %s. Would have failed with: %s #record=%s",
 	[
 		violation.rule, violation.resource, o.reason, o.ticket, substring(sprintf("%v", [o.expires]), 0, 10), violation.msg,
 		json.marshal({

@@ -14,6 +14,7 @@ This repo is public. Never put real account IDs, real bucket names, or secrets i
 
 ## Ground rules
 
+- **The CI workflow in `test-resource` is the ultimate test.** It runs the rules on a real plan (changed resources, fake keys) in a PR. A rule change is not done until that workflow passes with the expected message. Local runs and hand-written fixtures support it but do not replace it.
 - **Proof or it did not happen.** Never say "should work". Say proven (with the run link or the log line) or not proven (and why).
 - **Check the reason, not just the color.** A red or green CI job is not proof. Read the log and confirm the message is the one you expected. A job can fail for the wrong reason (a missing input file, an ignored file, a typo) and still match "expected: failure". Past example: plan files were in `.gitignore`, so every case failed for the wrong reason, and three "passes" were false. Always check `git ls-files` for the fixtures you meant to commit.
 - **No Conftest on the laptop.** The download is blocked. Proof runs in GitHub Actions. Terraform is available locally, so Terraform's own behavior (what a plan shows) can be proven locally with fake keys or with `terraform_data`.
@@ -27,8 +28,8 @@ This repo is public. Never put real account IDs, real bucket names, or secrets i
 Rule name = `<group>_policies.<rule>`, for example `tag_policies.required_tags`, `s3_bucket_policies.whole_bucket_access`.
 
 - The name is printed at the end of every failure message as `(rule: <name>)`.
-- A team writes the exact full name in `guardrails-overrides.yaml`. No wildcards. An unknown name fails the check.
-- Add each rule name that can fail to `known_rules` in `policy/lib/overrides.rego`. A rule that never fails (it only warns) is not an exception name.
+- A team writes the exact full name in `guardrails-exceptions.yaml`. No wildcards. An unknown name fails the check.
+- Add each rule name that can fail to `known_rules` in `policy/lib/exceptions.rego`. A rule that never fails (it only warns) is not an exception name.
 - A rule never mentions a bucket name or a resource name. It looks at the shape.
 
 ## The loop
@@ -50,7 +51,7 @@ Start from the rule's `does_not_cover` list, then go through this checklist. Wri
 2. **Unchanged resources.** Does the rule also check resources that are not changing (`no-op`)? Old resources must be held to the rule. Deleted resources must be skipped.
 3. **Other ways to write the same thing.** Other resource types, inline versus separate resources, `jsonencode` versus `aws_iam_policy_document` versus heredoc, modules, `count` and `for_each` (addresses like `aws_x.y["a"]`).
 4. **The normal case that must still pass.** For example CloudFront reading a bucket. Is there a false-positive that will annoy teams?
-5. **Exceptions.** Can a team override each failure with reason, ticket and expiry? Is the rule name in `known_rules`? Does an expired, incomplete, wrong-rule, or wrong-resource exception still fail?
+5. **Exceptions.** Can a team add an exception for each failure with reason, ticket and expiry? Is the rule name in `known_rules`? Does an expired, incomplete, wrong-rule, or wrong-resource exception still fail?
 6. **Message.** Does it name the resource, say what to fix, and end with `(rule: ...)`? Would a new team member understand it?
 7. **Values.** Does it check that something is present, or that the value is valid? Say which, in the docs.
 8. **Where it runs.** Does it work on the Data Engineering pipeline (many stacks, atmos, `.ci-planfiles`)? Mark as not proven unless tested.
@@ -69,7 +70,7 @@ For each gap, in order:
 6. Move to the next gap. Do not push yet unless asked.
 
 ### 4. How to prove
-Use a **proof workflow** in `test-resource`, branch `test-proofs-<rule>`, with one folder per case: `proofs/<case>/plan-fixture.json` (hand-written plan, use the real plan JSON shape: `resource_changes[].change.actions/before/after/after_unknown`), and `proofs/<case>/guardrails-overrides.yaml` if the case needs exceptions. Name the plan file `plan-fixture.json`, **not** `plan.json` (it is in `.gitignore`).
+Use a **proof workflow** in `test-resource`, branch `test-proofs-<rule>`, with one folder per case: `proofs/<case>/plan-fixture.json` (hand-written plan, use the real plan JSON shape: `resource_changes[].change.actions/before/after/after_unknown`), and `proofs/<case>/guardrails-exceptions.yaml` if the case needs exceptions. Name the plan file `plan-fixture.json`, **not** `plan.json` (it is in `.gitignore`).
 
 Each case has an `expect` of `success` or `failure`, plus `expect_text` (text that must appear in the run record) and, where it matters, `forbid_text` (text that must NOT appear). The workflow runs `manny-zabala/test-guardrails/guardrails-check@<branch>` with `continue-on-error: true` on the step, then asserts all three: the step outcome, that `expect_text` is in `$RUNNER_TEMP/guardrails-record.json`, and that the record's `outcome` is `pass` or `fail` and never `error`. This makes a job that fails for the wrong reason (a missing file) fail the proof. Copy the proof workflow from the `test-proofs-s3-bucket-policies` branch of test-resource as the template.
 
@@ -112,7 +113,7 @@ End with a table: gap, decision, proof (run link or log line), status (proven / 
 | What Terraform shows in a plan | A local `terraform plan` / `terraform show -json` output |
 | The rule fails the bad case with the right message | CI log line with the message and `"outcome": "fail"` |
 | The good case passes | CI log `0 failures` and `"outcome": "pass"` |
-| An exception works or does not | CI log with `OVERRIDE USED` / `OVERRIDE EXPIRED` / `unknown rule` |
+| An exception works or does not | CI log with `EXCEPTION USED` / `EXCEPTION EXPIRED` / `unknown rule` |
 | It works on a real team pipeline | Only a run on that pipeline. Until then: not proven |
 
 ## Past results to reuse (do not re-derive)
