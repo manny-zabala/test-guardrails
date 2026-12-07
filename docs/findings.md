@@ -64,11 +64,13 @@ Side notes:
 - A GitHub Actions incident (started 19:29 UTC) left runs stuck and caused `startup_failure` for about an hour. It was not caused by the PRs. Runs worked again once it was mitigated.
 - The two older proof workflows (`proofs.yml`, `proofs-s3-bucket-policies.yml`) were deleted from the rename branch. `proofs-no-python.yml` covers their cases and now runs only on PRs into `main`.
 
-## F-005: Still to do before the merge to `main` (2026-12-07)
+## F-005: Merge to `main` and cleanup (2026-12-07)
 
-**Status: open.**
-1. Merge `no-python` into `main` in test-guardrails (one merge; includes the rename and docs). Not done.
-2. In test-resource, merge #12 (rename plus proofs), then change `@no-python` back to `@main` in the workflows. Until then `main` of test-resource points at a folder (`guardrails-check`) that is not on `main` of test-guardrails.
-3. Close #13-#18 without merging (they are one-off real-plan tests).
-4. Delete branch `overrides` in test-guardrails (already merged into `main`). Delete the `test-real-*` branches after closing.
-5. Folder names `p3/`, `p4/`, `proofs/` in test-resource are phase numbers, not meaningful names. Candidate rename, not decided.
+**Status: done, except item 5.**
+1. Done: `no-python` merged into `main` in test-guardrails (PR #3, `9d1ae18`). `main` has no Python files.
+2. Done: test-resource PR #12 merged (`e468285`) after its workflows were pointed back at `guardrails-check@main`. Its CI ran green against `main` (20 pass, 1 skipped placeholder apply), and `CI` on `main` passed after the merge.
+3. Done: PRs #13-#18 closed without merging.
+4. Done: deleted branches `overrides` and `no-python` (test-guardrails), and `test-proofs-exceptions-rename` plus the six `test-real-*` branches (test-resource). Older test branches in test-resource were left alone.
+5. Open: the folder names `p3/`, `p4/`, `proofs/` in test-resource are phase numbers, not meaningful names. Candidate rename, not decided.
+
+Open follow-up for the next session: the workflows in test-resource now run only `ci.yml` (every PR) and `proofs-no-python.yml` (PRs into `main`). To test a rule change, branch from `main` in both repos, point the workflows at the test-guardrails branch (`@<branch>`), open a PR, and read the log.

@@ -27,4 +27,4 @@ Shared Terraform guardrails that other teams add as one pipeline step. A trial f
 
 ## Branches (as of 2026-12-07)
 
-`main` is behind. Current work is on `no-python`. See F-002 in `docs/findings.md`.
+`main` is the only branch and has everything (no Python, exceptions rename, docs). Work on a short-lived branch and merge once. See F-005 in `docs/findings.md`.
