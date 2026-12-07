@@ -2,7 +2,7 @@
 # Writes one small record of a guardrails run. Plain shell: no Python, no jq.
 #
 # The record has who ran it, whether it passed, and the full Conftest result pasted in as one
-# field ("result"). Failures, exceptions used (OVERRIDE USED), expired exceptions and
+# field ("result"). Failures, exceptions used (EXCEPTION USED), expired exceptions and
 # NOT CHECKED items are all inside that result. The daily job reads them from there.
 #
 # Reads from $RUNNER_TEMP: result.json (Conftest JSON), readable.txt (Conftest text).

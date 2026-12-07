@@ -12,7 +12,7 @@
 #
 # Every rule has a name of the form tag_policies.<rule>. The name is printed at the end of each
 # failure message. A team can write an exception for one rule on one resource in
-# guardrails-overrides.yaml (see policy/lib/overrides.rego). Rule names never change once teams
+# guardrails-exceptions.yaml (see policy/lib/exceptions.rego). Rule names never change once teams
 # use them, because their exception files point at them.
 #
 # Run:  conftest test plan.json --policy policy --data data --all-namespaces
@@ -20,7 +20,7 @@ package tag_policies
 
 import rego.v1
 
-import data.lib.overrides
+import data.lib.exceptions
 
 required := [
 	"Loves:Application",
@@ -32,7 +32,7 @@ required := [
 ]
 
 # Resources being created or updated that support tags, minus the ones listed in
-# data/exceptions.json. A resource supports tags if its plan has a tags_all value
+# data/standing-exceptions.json. A resource supports tags if its plan has a tags_all value
 # (the tags after provider default_tags are merged in).
 changed_taggable contains rc if {
 	some rc in input.resource_changes
@@ -44,7 +44,7 @@ changed_taggable contains rc if {
 	supports_tags(rc)
 }
 
-skipped(address) if address in data.exceptions.skip_addresses
+skipped(address) if address in data.standing_exceptions.skip_addresses
 
 supports_tags(rc) if "tags_all" in object.keys(object.get(rc.change, "after", {}))
 
@@ -120,18 +120,18 @@ violations contains v if {
 # A finding fails the check, unless an active exception covers that rule on that resource.
 deny contains v.msg if {
 	some v in violations
-	count(overrides.matching(v.rule, v.resource)) == 0
+	count(exceptions.matching(v.rule, v.resource)) == 0
 }
 
 # Something that could not be checked yet passes, but it is always printed and recorded.
 warn contains msg if {
 	some v in not_checked
-	msg := overrides.not_checked_message(v)
+	msg := exceptions.not_checked_message(v)
 }
 
 # A finding that an exception covers does not fail, but it is always printed.
 warn contains msg if {
 	some v in violations
-	some o in overrides.matching(v.rule, v.resource)
-	msg := overrides.used_message(v, o)
+	some o in exceptions.matching(v.rule, v.resource)
+	msg := exceptions.used_message(v, o)
 }

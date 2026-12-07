@@ -9,7 +9,7 @@ Shared checks that other repos add to their pipeline. This repo is a trial of th
 
 ## Rule names
 
-Every rule is named `<group>_policies.<rule>`, and the name is printed at the end of each failure message as `(rule: ...)`. Teams copy that name into an exception. Names never change once teams use them. A new rule also goes in `known_rules` in `policy/lib/overrides.rego`.
+Every rule is named `<group>_policies.<rule>`, and the name is printed at the end of each failure message as `(rule: ...)`. Teams copy that name into an exception. Names never change once teams use them. A new rule also goes in `known_rules` in `policy/lib/exceptions.rego`.
 
 | Rule name | What it stops |
 |---|---|
@@ -58,12 +58,12 @@ Every taggable AWS resource in the plan must have all six tags, each with a valu
 
 Example message: `aws_s3_bucket.this is missing required tags: Loves:Department (rule: tag_policies.required_tags)`
 
-## Overrides (a team skips one rule on one resource, with a reason)
+## Exceptions (a team skips one rule on one resource, with a reason)
 
-A team adds `guardrails-overrides.yaml` at the root of its own repo:
+A team adds `guardrails-exceptions.yaml` at the root of its own repo:
 
 ```yaml
-overrides:
+exceptions:
   - rule: tag_policies.required_tags  # the full rule name, from the end of the failure message
     resource: aws_s3_bucket.legacy    # the exact Terraform address
     reason: Old bucket, owner is leaving, deleting in January
@@ -74,17 +74,17 @@ overrides:
 - The check skips that rule on that resource only. Everything else is still checked.
 - Every entry needs `rule`, `resource`, `reason`, `ticket` and `expires`. A missing field or a bad date fails the check.
 - `rule` must be the exact full name. No wildcards. An unknown name (a typo or an old name) fails the check.
-- After the expiry date the entry stops applying and the rule blocks again. A warning says the override expired.
-- The pipeline always prints `OVERRIDE USED: ...` with the reason, so an override is never silent.
-- Only the `overrides` list is read from the file. It cannot change any other guardrails data.
+- After the expiry date the entry stops applying and the rule blocks again. A warning says the exception expired.
+- The pipeline always prints `EXCEPTION USED: ...` with the reason, so an exception is never silent.
+- Only the `exceptions` list is read from the file. It cannot change any other guardrails data.
 
 ## The record of each run
 
-Every run writes `guardrails-record.json` on the runner: repo, run, commit, who ran it, `pass`, `fail` or `error`, and the full Conftest result pasted in as `result` (every failure, every `OVERRIDE USED`, every expired exception, every `NOT CHECKED`). `error` means Conftest gave no result at all, for example a broken exceptions file. The record is printed in the job log under "Guardrails record", and a short summary goes on the job summary page. Uploading it to a central bucket is not built yet.
+Every run writes `guardrails-record.json` on the runner: repo, run, commit, who ran it, `pass`, `fail` or `error`, and the full Conftest result pasted in as `result` (every failure, every `EXCEPTION USED`, every expired exception, every `NOT CHECKED`). `error` means Conftest gave no result at all, for example a broken exceptions file. The record is printed in the job log under "Guardrails record", and a short summary goes on the job summary page. Uploading it to a central bucket is not built yet.
 
-## Exceptions we approve ourselves
+## Standing exceptions (we approve these ourselves)
 
-Add the Terraform address to `data/exceptions.json`. It skips that resource in every check. Each entry needs Security's approval in the pull request.
+Add the Terraform address to `data/standing-exceptions.json`. It skips that resource in every check. Each entry needs Security's approval in the pull request.
 
 ## What the trial showed
 
