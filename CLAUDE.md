@@ -9,6 +9,7 @@ Shared Terraform guardrails that other teams add as one pipeline step. A trial f
 - Rule names (`<group>_policies.<rule>`) never change once teams use them.
 - Do not push, merge, or open a PR without being asked. Prefer few merges to `main`: batch work on a branch, merge once.
 - Python-free is a goal. The action needs only bash (and curl if Conftest is missing).
+- **The CI workflow in `test-resource` is the ultimate test.** A change is only OK when the workflow passes on a PR that changes real resources (a real `terraform plan` with fake keys) and the log shows the expected message. Local checks (grep, `bash -n`, `terraform validate`) never replace it. The workflow calls `guardrails-check@<branch>`, so it tests the branch you changed.
 - **Proof or it did not happen.** A claim is proven (CI log line) or "not proven". Conftest is not installed locally, so proof runs in GitHub Actions. Follow `.claude/skills/guardrail-policy-proof/SKILL.md` for any rule change.
 - Every finding or decision from a session goes in `docs/findings.md` (dated, append-only). A hard-to-reverse, surprising decision with real alternatives also gets an ADR in `docs/adr/`.
 

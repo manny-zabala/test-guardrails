@@ -14,6 +14,7 @@ This repo is public. Never put real account IDs, real bucket names, or secrets i
 
 ## Ground rules
 
+- **The CI workflow in `test-resource` is the ultimate test.** It runs the rules on a real plan (changed resources, fake keys) in a PR. A rule change is not done until that workflow passes with the expected message. Local runs and hand-written fixtures support it but do not replace it.
 - **Proof or it did not happen.** Never say "should work". Say proven (with the run link or the log line) or not proven (and why).
 - **Check the reason, not just the color.** A red or green CI job is not proof. Read the log and confirm the message is the one you expected. A job can fail for the wrong reason (a missing input file, an ignored file, a typo) and still match "expected: failure". Past example: plan files were in `.gitignore`, so every case failed for the wrong reason, and three "passes" were false. Always check `git ls-files` for the fixtures you meant to commit.
 - **No Conftest on the laptop.** The download is blocked. Proof runs in GitHub Actions. Terraform is available locally, so Terraform's own behavior (what a plan shows) can be proven locally with fake keys or with `terraform_data`.

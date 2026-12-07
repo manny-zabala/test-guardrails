@@ -39,3 +39,12 @@ Plan agreed with the engineer: finish and clean up on `no-python`, then merge on
 ## F-003: Naming debts and decisions recorded in the glossary (2026-12-07)
 
 **Status: done.** `GLOSSARY.md` created. Decisions: Check = one `.rego` file; Rule = `<group>_policies.<rule>`; "policy" alone is avoided, and "Bucket policy" means the AWS resource only. The `_policies` in group names stays because teams' exceptions point at rule names.
+
+## R-001: The CI workflow is the ultimate test (2026-12-07, standing rule)
+
+A change is OK only when the `test-resource` CI workflow passes on a PR that changes real resources and the log shows the expected message. The workflow is what runs the rules. Added to `CLAUDE.md` and the guardrail-policy-proof skill.
+
+## F-004: Real-plan proof PRs for the exception rename (2026-12-07)
+
+**Status: open (running).** F-001 is not proven until these are read.
+PR #12 (fixture proofs, base `main`) and PRs #13-#18 (real plans, base `test-proofs-exceptions-rename`) in `test-resource`: missing tag (fail), valid exception (pass, `EXCEPTION USED`), expired (fail, `EXCEPTION EXPIRED`), no reason (fail, `is incomplete`), wrong resource (fail), old `guardrails-overrides.yaml` name (fail, ignored). Results: TODO.
